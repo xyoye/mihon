@@ -79,7 +79,13 @@ class ThirdPartyMangaScanner(
 
         // Preserve an instance's old cache after scan failure; replace it with the complete directory result after success.
         val mergedEntries = oldEntries + successfulEntries.associateBy(ThirdPartyMangaScanCacheEntry::key)
-        createSnapshot(context, chapters, mergedEntries, scannedAtMillis)
+        createSnapshot(
+            context = context,
+            chapters = chapters,
+            entries = mergedEntries,
+            nowMillis = scannedAtMillis,
+            failedSourceCount = results.count(Result<ThirdPartyMangaScanCacheEntry>::isFailure),
+        )
     }
 
     /** Scans one instance and captures recoverable failures as Result. */
@@ -127,6 +133,7 @@ class ThirdPartyMangaScanner(
         chapters: List<Chapter>,
         entries: Map<String, ThirdPartyMangaScanCacheEntry>,
         nowMillis: Long,
+        failedSourceCount: Int = 0,
     ): ThirdPartyMangaScanSnapshot {
         if (context.instances.isEmpty()) return ThirdPartyMangaScanSnapshot(isFresh = true)
         val resourceNames = entries.values.flatMapTo(HashSet(), ThirdPartyMangaScanCacheEntry::resourceNames)
@@ -143,6 +150,7 @@ class ThirdPartyMangaScanner(
             hasEnabledSources = true,
             matchedChapterIds = matchedChapterIds,
             isFresh = isFresh,
+            failedSourceCount = failedSourceCount,
         )
     }
 

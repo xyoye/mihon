@@ -14,7 +14,28 @@ data class ThirdPartyMangaScanSnapshot(
     val matchedChapterIds: Set<Long> = emptySet(),
     // Whether cached scans for all enabled instances of the current manga remain within the automatic-scan validity period.
     val isFresh: Boolean = false,
+    // Number of third-party instances that failed during this scan; zero for a cached snapshot.
+    val failedSourceCount: Int = 0,
 )
+
+/**
+ *    author: xyoye1997@outlook.com
+ *    time  : 2026/12/07
+ * desc  : Represents the current third-party refresh interaction state on the manga details screen.
+ */
+enum class ThirdPartySourceRefreshState {
+    // No refresh has run for the current details-screen session.
+    NOT_REFRESHED,
+
+    // Third-party directories are being scanned; clicking cancels the scan.
+    REFRESHING,
+
+    // The last scan failed for at least one instance; clicking retries it.
+    FAILED,
+
+    // The last scan completed for all enabled instances; clicking refreshes again.
+    COMPLETE,
+}
 
 /**
  * @author xyoye1997@outlook.com

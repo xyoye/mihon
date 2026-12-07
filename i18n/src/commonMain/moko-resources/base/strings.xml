@@ -1122,6 +1122,9 @@
     <string name="xyoye_source_instances">Third-party instances</string>
     <string name="xyoye_source_third_party">Third-party sources</string>
     <string name="xyoye_refresh_third_party_sources">Refresh third-party sources</string>
+    <string name="xyoye_cancel_third_party_source_refresh">Cancel third-party source refresh</string>
+    <string name="xyoye_retry_third_party_source_refresh">Third-party source refresh failed; retry</string>
+    <string name="xyoye_refresh_third_party_sources_again">Third-party source refresh complete; refresh again</string>
     <string name="xyoye_open_from_third_party_sources">Open from third-party sources</string>
     <string name="xyoye_third_party_chapter_available">Available in a third-party source; open chapter</string>
     <string name="xyoye_source_cache">Cache</string>

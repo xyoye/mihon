@@ -989,6 +989,9 @@
     <string name="xyoye_source_instances">第三方实例</string>
     <string name="xyoye_source_third_party">第三方源</string>
     <string name="xyoye_refresh_third_party_sources">刷新第三方源</string>
+    <string name="xyoye_cancel_third_party_source_refresh">取消第三方源刷新</string>
+    <string name="xyoye_retry_third_party_source_refresh">第三方源刷新失败，点击重试</string>
+    <string name="xyoye_refresh_third_party_sources_again">第三方源刷新完成，点击再次刷新</string>
     <string name="xyoye_open_from_third_party_sources">从第三方源打开</string>
     <string name="xyoye_third_party_chapter_available">第三方源中存在，打开章节</string>
     <string name="xyoye_source_cache">缓存</string>

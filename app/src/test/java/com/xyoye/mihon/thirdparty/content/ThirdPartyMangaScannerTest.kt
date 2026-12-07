@@ -45,6 +45,7 @@ class ThirdPartyMangaScannerTest {
 
         snapshot.hasEnabledSources shouldBe true
         snapshot.isFresh shouldBe true
+        snapshot.failedSourceCount shouldBe 0
         snapshot.matchedChapterIds.shouldContainExactlyInAnyOrder(47L, 48L)
         coVerify(exactly = 1) {
             fixture.webDavClient.propFind(fixture.config, listOf("Mihon", "十罪"), 1)
@@ -65,6 +66,7 @@ class ThirdPartyMangaScannerTest {
         val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
 
         snapshot.matchedChapterIds shouldBe setOf(47L)
+        snapshot.failedSourceCount shouldBe 1
     }
 
     /** Creates a test environment that contains an instance to enable WebDAV and four chapters. */
