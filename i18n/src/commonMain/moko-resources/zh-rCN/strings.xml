@@ -981,4 +981,8 @@
     <string name="xyoye_open_once">打开一次</string>
     <string name="xyoye_source_available">可用</string>
     <string name="xyoye_source_unavailable_detail">不可用：%s</string>
+    <string name="xyoye_sync_to_source">同步到此处</string>
+    <string name="xyoye_sync_success">章节同步成功</string>
+    <string name="xyoye_sync_skipped">远端已存在同名章节，已跳过</string>
+    <string name="xyoye_sync_failed_detail">同步失败：%s</string>
 </resources>

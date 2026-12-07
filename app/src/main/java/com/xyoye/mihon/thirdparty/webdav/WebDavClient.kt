@@ -168,6 +168,28 @@ class WebDavClient(
     }
 
     /**
+     * Creates the WebDAV collection; the collection is considered successful when it exists.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     */
+    suspend fun makeCollection(config: ThirdPartySourceConfig, pathSegments: List<String>) {
+        val request = request(config, pathSegments).method("MKCOL", EMPTY_BODY).build()
+        execute(config, request).use { response -> requireSuccessful(response, setOf(201, 405)) }
+    }
+
+    /**
+     * Deletes a temporary resource from app-owned staging.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     */
+    suspend fun delete(config: ThirdPartySourceConfig, pathSegments: List<String>) {
+        val request = request(config, pathSegments).delete().build()
+        execute(config, request).use { response -> requireSuccessful(response, setOf(200, 204, 404)) }
+    }
+
+    /**
      * Creates an authenticated request builder.
      *
      * @param config Instance configuration.

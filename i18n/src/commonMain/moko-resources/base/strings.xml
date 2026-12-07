@@ -1114,4 +1114,8 @@
     <string name="xyoye_open_once">Open once</string>
     <string name="xyoye_source_available">Available</string>
     <string name="xyoye_source_unavailable_detail">Unavailable: %s</string>
+    <string name="xyoye_sync_to_source">Sync here</string>
+    <string name="xyoye_sync_success">Chapter synced</string>
+    <string name="xyoye_sync_skipped">Skipped because the chapter already exists</string>
+    <string name="xyoye_sync_failed_detail">Sync failed: %s</string>
 </resources>

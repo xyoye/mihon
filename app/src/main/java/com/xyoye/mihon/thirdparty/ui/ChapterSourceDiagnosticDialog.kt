@@ -30,6 +30,7 @@ fun ChapterSourceDiagnosticDialog(
     diagnostics: List<ChapterSourceDiagnostic>?,
     onDismissRequest: () -> Unit,
     onOpenOnce: (ChapterSourceDiagnostic) -> Unit,
+    onSync: (ChapterSourceDiagnostic) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -45,7 +46,11 @@ fun ChapterSourceDiagnosticDialog(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(diagnostics, key = { "${it.sourceKind}:${it.sourceId.orEmpty()}" }) { item ->
-                        DiagnosticItem(item = item, onOpenOnce = { onOpenOnce(item) })
+                        DiagnosticItem(
+                            item = item,
+                            onOpenOnce = { onOpenOnce(item) },
+                            onSync = { onSync(item) },
+                        )
                     }
                 }
             }
@@ -55,7 +60,7 @@ fun ChapterSourceDiagnosticDialog(
 
 /** Draws individual source diagnostics. */
 @Composable
-private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit) {
+private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit, onSync: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -71,6 +76,10 @@ private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit
         if (item.available && item.sourceKind != ContentSourceKind.CACHE) {
             TextButton(onClick = onOpenOnce) {
                 Text(stringResource(MR.strings.xyoye_open_once))
+            }
+        } else if (!item.available && item.sourceKind == ContentSourceKind.THIRD_PARTY && item.failureReason?.name == "NOT_FOUND") {
+            TextButton(onClick = onSync) {
+                Text(stringResource(MR.strings.xyoye_sync_to_source))
             }
         }
     }

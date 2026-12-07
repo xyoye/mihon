@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -54,6 +55,7 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
+import com.xyoye.mihon.thirdparty.content.ChapterSyncResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +64,8 @@ import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
+import tachiyomi.i18n.MR
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -208,6 +212,31 @@ class MangaScreen(
                             thirdPartySourceId = diagnostic.sourceId,
                         ),
                     )
+                },
+                onSync = { diagnostic ->
+                    val sourceId = diagnostic.sourceId ?: return@ChapterSourceDiagnosticDialog
+                    scope.launch {
+                        val result = graph.webDavChapterSyncer.sync(
+                            sourceId,
+                            successState.manga,
+                            chapter,
+                            successState.source,
+                        )
+                        val message = when (result) {
+                            ChapterSyncResult.Success -> context.contextStringResource(MR.strings.xyoye_sync_success)
+                            ChapterSyncResult.Skipped -> context.contextStringResource(MR.strings.xyoye_sync_skipped)
+                            is ChapterSyncResult.Failed -> context.contextStringResource(
+                                MR.strings.xyoye_sync_failed_detail,
+                                result.reason,
+                            )
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        diagnostics = graph.chapterSourceDiagnoser.diagnose(
+                            successState.manga,
+                            chapter,
+                            successState.source,
+                        )
+                    }
                 },
             )
         }

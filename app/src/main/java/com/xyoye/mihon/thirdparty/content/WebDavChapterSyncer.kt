@@ -1,0 +1,174 @@
+package com.xyoye.mihon.thirdparty.content
+
+import android.content.Context
+import com.hippo.unifile.UniFile
+import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
+import com.xyoye.mihon.thirdparty.webdav.WebDavClient
+import com.xyoye.mihon.thirdparty.webdav.WebDavException
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
+import java.io.File
+import java.util.Locale
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/07
+ * @desc Publishes local downloads or plugin chapters atomically to WebDAV as CBZ archives.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class WebDavChapterSyncer(
+    private val context: Context,
+    private val preferences: ThirdPartySourcePreferences,
+    private val downloadProvider: DownloadProvider,
+    private val webDavClient: WebDavClient,
+) {
+    /**
+     * Synchronizes a chapter to the specified third-party instance and skips existing equivalent content by default.
+     *
+     * @param sourceId Third-party instance ID.
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param source Plugin source.
+     * @return Synchronization result.
+     */
+    suspend fun sync(sourceId: String, manga: Manga, chapter: Chapter, source: Source): ChapterSyncResult {
+        val config = preferences.settings.get().instances.firstOrNull { it.id == sourceId && it.enabled }
+            ?: return ChapterSyncResult.Failed("source_unavailable")
+        val sourceDir = downloadProvider.getSourceDirName(source)
+        val mangaDir = downloadProvider.getMangaDirName(manga.title)
+        val fileName = "${downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)}.cbz"
+        val destination = listOf(sourceDir, mangaDir, fileName)
+
+        // Recheck the target before publication so concurrent writes between diagnosis and synchronization cannot be overwritten.
+        val exists = try {
+            webDavClient.propFind(config, destination, depth = 0).isNotEmpty()
+        } catch (_: WebDavException.NotFound) {
+            false
+        }
+        if (exists) return ChapterSyncResult.Skipped
+
+        val archive = withContext(Dispatchers.IO) { buildArchive(manga, chapter, source) }
+            ?: return ChapterSyncResult.Failed("content_unavailable")
+        val staging = listOf(".mihon", "staging", "${UUID.randomUUID()}.part")
+        return try {
+            ensureCollections(config, listOf(sourceDir, mangaDir))
+            ensureCollections(config, listOf(".mihon", "staging"))
+            webDavClient.put(config, staging, archive.asRequestBody(), overwrite = false)
+            webDavClient.move(config, staging, destination, overwrite = false)
+            ChapterSyncResult.Success
+        } catch (error: WebDavException.Protocol) {
+                // Only a same-name MOVE race may degrade to skipped after the final target is revalidated.
+            runCatching { webDavClient.delete(config, staging) }
+            ChapterSyncResult.Skipped
+        } catch (error: Exception) {
+            runCatching { webDavClient.delete(config, staging) }
+            ChapterSyncResult.Failed(error.javaClass.simpleName)
+        } finally {
+            archive.delete()
+        }
+    }
+
+    /** Creates collections one level at a time for servers that cannot create multiple path levels at once. */
+    private suspend fun ensureCollections(config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig, path: List<String>) {
+        path.indices.forEach { index -> webDavClient.makeCollection(config, path.take(index + 1)) }
+    }
+
+    /** Reuses local downloads or a complete reader cache before fetching the full chapter from the plugin. */
+    private suspend fun buildArchive(manga: Manga, chapter: Chapter, source: Source): File? {
+        val local = downloadProvider.findChapterDir(
+            chapter.name,
+            chapter.scanlator,
+            chapter.url,
+            manga.title,
+            source,
+        )
+        val output = File.createTempFile("xyoye-sync-", ".cbz", context.cacheDir)
+        if (local != null) {
+            if (local.isFile) {
+                local.openInputStream().use { input -> output.outputStream().use(input::copyTo) }
+            } else {
+                zipLocalDirectory(local, output)
+            }
+            return output
+        }
+        val httpSource = source as? HttpSource ?: return output.also(File::delete).let { null }
+        return runCatching {
+            zipPluginChapter(httpSource, chapter, output)
+            output
+        }.getOrElse {
+            output.delete()
+            null
+        }
+    }
+
+    /** Converts a local image directory to CBZ. */
+    private fun zipLocalDirectory(directory: UniFile, output: File) {
+        ZipOutputStream(output.outputStream().buffered()).use { zip ->
+            directory.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { file ->
+                zip.putNextEntry(ZipEntry(file.name ?: return@forEach))
+                file.openInputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    /** Fetches the complete plugin chapter and builds a CBZ without exposing partial output. */
+    private suspend fun zipPluginChapter(source: HttpSource, chapter: Chapter, output: File) {
+        val pages = source.getPageList(chapter.toSChapter())
+        ZipOutputStream(output.outputStream().buffered()).use { zip ->
+            pages.forEachIndexed { index, page ->
+                if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
+                source.getImage(page).use { response ->
+                    val extension = response.body.contentType()?.subtype?.substringBefore('+')?.takeIf { it.isNotBlank() }
+                        ?: page.imageUrl?.substringAfterLast('.', "jpg")?.substringBefore('?')
+                        ?: "jpg"
+                    val fileName = "%03d.%s".format(Locale.ENGLISH, index + 1, extension)
+                    zip.putNextEntry(ZipEntry(fileName))
+                    response.body.byteStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
+    /** Wraps a temporary file in a streaming request body so large chapters are not loaded into memory. */
+    private fun File.asRequestBody(): RequestBody {
+        val file = this
+        return object : RequestBody() {
+            override fun contentType() = "application/vnd.comicbook+zip".toMediaType()
+            override fun contentLength() = file.length()
+            override fun writeTo(sink: BufferedSink) {
+                file.source().use(sink::writeAll)
+            }
+        }
+    }
+}
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/07
+ * @desc Stable chapter synchronization results used by the UI to distinguish success, skip, and failure.
+ */
+sealed interface ChapterSyncResult {
+    data object Success : ChapterSyncResult
+    data object Skipped : ChapterSyncResult
+    data class Failed(val reason: String) : ChapterSyncResult
+}
