@@ -1,0 +1,187 @@
+# Initial Third-Party Content Source Implementation Plan
+
+## Goals
+
+The first phase adds an extensible third-party content source framework to Mihon, starting with WebDAV:
+
+1. Select readable chapter content according to a configurable global order of local, third-party instances, cache, and plugin.
+2. Support remote CBZ files and image folders, including content placed by external tools under the agreed directory layout.
+3. Diagnose chapter sources and temporarily select a source for one reading session.
+4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
+5. Let the download action prefer configured third-party instances and fall back to the plugin after all remote candidates fail;
+6. Keep Fork implementation in an independent namespace and limit upstream changes to small integration points.
+
+## Initial product rules
+
+- Each instance supports enable/disable, connection testing, timeout, and ordering.
+- The initial global order is local, third-party instances, cache, and plugin.
+- Long-pressing the chapter cloud button opens the diagnostic menu; chapter selection mode does not expose diagnostics.
+- Long-press the chapter cloud button to open diagnostics; remove diagnostics from the chapter-selection action bar.
+- Available sources provide `Open once`; this choice is not persisted as a chapter override.
+- Diagnostics handle one-chapter inspection and `Open once`; formal synchronization uses the multi-selection action bar.
+- Allow `Open once` for available sources and `Sync here` for missing third-party sources.
+- The reader toolbar shows the actual source label before the chapter name.
+- Same-name remote content is skipped by default; the synchronization dialog can explicitly enable overwrite.
+- The first phase never deletes remote content automatically; deletion is explicit.
+- Remote CBZ streaming is disabled when the server does not support HTTP Range.
+- Each third-party source uses a 10-second initial-open budget by default; after a timeout the next source is attempted and
+
+## Code ownership
+
+- Fork Kotlin namespace: `com.xyoye.mihon`.
+- Third-party implementation: `com.xyoye.mihon.thirdparty`.
+- Fork Android and i18n resource prefix: `xyoye_`.
+- Upstream files receive only the navigation, reader loading, chapter action-bar, and reader-toolbar integration points that
+  are required.
+- User-facing strings provide an English baseline and Simplified Chinese translation.
+
+## Directory and metadata protocol
+
+Each third-party source instance has its own root directory:
+
+```text
+third-party-root/
+├── .mihon/
+│   ├── protocol.json
+│   ├── lookup/v1/
+│   ├── manga/v1/
+│   └── staging/
+└── plugin-source-name (language)/
+    └── manga-name/
+        ├── chapter-name.cbz
+        └── chapter-name/
+            ├── 001.webp
+            └── 002.webp
+```
+
+The first phase accepts names without hashes, historical CBZ names with a six-character hash suffix, and image folders.
+`*_tmp`, `*.part`, and anything under `.mihon/staging/` are not complete chapters.
+
+`.mihon/` is a disposable, rebuildable private index layer. It never stores the library, reading progress, credentials, or
+device database IDs.
+
+## Phases
+
+### Phase 1: Models and configuration
+
+- Define protocol-independent source, capability, health, and global-order models.
+- Define chapter candidates, diagnostics, formats, and failure reasons.
+- Store instance configuration in existing preferences; keep passwords in device secure storage rather than ordinary
+  preferences or logs.
+- Add unit tests for serialization, ordering, and defaults.
+
+Acceptance: model, configuration, and ordering tests pass without UI or reader integration.
+
+### Phase 2: WebDAV transfer and capability detection
+
+- Implement authentication, `PROPFIND`, `HEAD`, Range, upload, `MOVE`, and ETag conditional updates.
+- Report `PROPFIND`, Range, MOVE, ETag, and Unicode-path capabilities in connection tests.
+- Distinguish missing resources, authentication failures, timeouts, server errors, and protocol incompatibility.
+- Never log URL credentials, passwords, or Authorization headers.
+- Test XML parsing, path encoding, status mapping, and capability detection.
+
+Acceptance: a device can save a test WebDAV configuration and complete a connection test.
+
+### Phase 3: Settings UI
+
+- Add the Third-Party Content Sources entry.
+- Implement WebDAV instance listing, creation, editing, connection testing, and enable state.
+- Implement global source order and third-party instance order.
+- Preserve phone and tablet two-pane settings navigation.
+
+Acceptance: configure, test, reorder, leave, and restore the configuration on a device.
+
+### Phase 4: Paths and remote content recognition
+
+- Reuse upstream download-directory sanitization to generate expected paths.
+- Accept manually placed CBZ files and image folders.
+- Implement `.mihon/` protocol version, identity lookup, and manga/chapter location indexes.
+- Without an index hit, probe only expected paths for the current library manga rather than scanning the whole remote root.
+- Test Unicode, special characters, plugin migration aliases, and historical names.
+
+Acceptance: the device recognizes chapter 47 of *Shizui* on test WebDAV, shows the synchronized cloud icon, and caches the match.
+
+### Phase 5: Remote chapter reading
+
+- Enumerate image folders with `PROPFIND Depth: 1` and sort images naturally.
+- Use HTTP Range to read the ZIP tail, Zip64 locator, central directory, and target image entry in CBZ files.
+- Support Store and Deflate; reject encrypted ZIPs, path traversal, and abnormal decompression ratios.
+- Pin one source for a reading session. On failure, select a source for the whole chapter again rather than mixing pages.
+- Record initial-open budgets, fallback, and diagnostics.
+
+Acceptance: open chapter 47 of *Shizui* from test WebDAV and show the WebDAV instance label in the reader.
+
+### Phase 6: Diagnostics and reader interaction
+
+- Add the Third-Party Content Sources entry.
+- Show progress, existence, format, size, and failure reasons along the source chain.
+- Allow `Open once` for available sources and `Sync here` for missing third-party sources.
+- Show the actual source label before the chapter name and update it after fallback.
+- Provide states for loading, timeout, authentication failure, corrupt content, and total source failure.
+
+Acceptance: verify remote opening, plugin opening, and failure fallback for chapter 47 on a device.
+
+### Phase 7: WebDAV synchronization
+
+- Upload local content directly; fetch complete plugin content before generating the target format.
+- Upload to staging or a temporary target, validate it, then publish with `MOVE`.
+- Skip and record conflicts by default; allow explicit overwrite in the synchronization dialog.
+- Use ETag and `If-Match` for metadata updates; reread, merge, and retry on 412.
+- Record success, skip, and failure reasons without automatically deleting remote content.
+
+Acceptance: synchronize a test chapter to WebDAV and diagnose and read the resulting content again.
+
+### Phase 9: Verification and completion
+
+- Maintain both `CHANGELOG-fork.md` and `CHANGELOG-fork.zh-CN.md` for Fork user-visible changes.
+- Run affected unit tests and `./gradlew check`.
+- Build and install a debug APK on `d661e835`.
+- Cover settings, diagnostics, reading, synchronization, timeout, authentication failure, corruption, conflicts, and restart.
+- Ensure test credentials never enter Git diffs, generated files, logs, or commit history.
+- Keep each commit focused and use English commit messages.
+
+Acceptance: the worktree is clean, every commit has a clear responsibility, and the branch is ready for review.
+
+## Test environment
+
+- Android device: `d661e835`.
+- Application package: `app.mihon.dev`.
+- Test WebDAV is accessible only from that device.
+- Enter the WebDAV URL and credentials only on the device; never store them in the repository.
+- Test manga: *Shizui*, with chapter 47 preloaded remotely.
+
+## Verification matrix
+
+| Scenario | Expected result |
+| --- | --- |
+| WebDAV supports Range | Connection test passes and CBZ streams remotely |
+| WebDAV lacks Range | Diagnostics report the limitation and do not silently download the complete CBZ |
+| Local and WebDAV both contain a chapter | The global order selects local first |
+| Open WebDAV once from diagnostics | This session uses WebDAV and the reader shows the instance label |
+| WebDAV exceeds the initial-open budget | The next source is attempted and timeout diagnostics remain |
+| Local CBZ is malformed | The local candidate is marked unavailable without automatic replacement or deletion |
+| Remote same-name file exists | Synchronization skips and records the result by default |
+| Two devices update metadata concurrently | ETag conflict triggers reread and merge |
+| Remote manga is not in the library | It is not scanned or imported into the library |
+| App restart | Configuration, ordering, and non-sensitive state restore correctly |
+
+## Commit plan
+
+1. `Add third-party content source models and configuration storage`
+2. `Implement WebDAV transfer and capability detection`
+3. `Add the third-party content source settings screen`
+4. `Implement remote directory protocols and content recognition`
+4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
+3. Diagnose chapter sources and temporarily select a source for one reading session.
+4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
+8. `Add third-party content source verification and change records`
+
+## Stop conditions
+
+Stop the current phase instead of using an unsafe workaround when:
+
+- WebDAV certificate or authentication requirements cannot be supported securely.
+- The upstream reader cannot integrate remote content without copying a large portion of upstream code.
+- The server lacks a capability required for safe publication and a fallback could corrupt content.
+- Deleting or overwriting existing test WebDAV content lacks explicit authorization.
+- An upstream database or backup format must change before migration and recovery are verified.
