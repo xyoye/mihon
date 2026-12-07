@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import android.content.Context
+import com.xyoye.mihon.thirdparty.content.RemotePageLoaderFactory
+import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
+import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -33,6 +37,8 @@ class ChapterLoader(
     private val canLoadAhead: () -> Boolean,
     private val manga: Manga,
     private val source: Source,
+    private val thirdPartyContentResolver: ThirdPartyContentResolver,
+    private val webDavClient: WebDavClient,
 ) {
 
     /**
@@ -48,11 +54,19 @@ class ChapterLoader(
         withContext(Dispatchers.IO) {
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
-                val loader = getPageLoader(chapter)
+                var loader = getPageLoader(chapter)
+                var pages = try {
+                    loader.getPages()
+                } catch (error: Throwable) {
+                    if (loader !is ThirdPartyPageLoader) throw error
+                    // When remote content times out, is corrupt, or lacks Range support, fall back the whole chapter to native sources without mixing pages.
+                    loader.recycle()
+                    chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
+                    loader = getNativePageLoader(chapter)
+                    loader.getPages()
+                }
                 chapter.pageLoader = loader
-
-                val pages = loader.getPages()
-                    .onEach { it.chapter = chapter }
+                pages = pages.onEach { it.chapter = chapter }
 
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
@@ -98,7 +112,28 @@ class ChapterLoader(
                 source,
                 downloadManager,
                 downloadProvider,
-            )
+            ).also { chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local) }
+            else -> {
+                val remote = thirdPartyContentResolver.findFirst(manga, dbChapter, source)
+                if (remote != null) {
+                    chapter.contentSourceLabel = remote.source.name
+                    RemotePageLoaderFactory.create(context, remote, webDavClient)
+                } else {
+                    chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
+                    getNativePageLoader(chapter)
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the original page loader of the local manga or plugin source.
+     *
+     * @param chapter Reader Chapter.
+     * @return Original Page Loader.
+     */
+    private fun getNativePageLoader(chapter: ReaderChapter): PageLoader {
+        return when {
             source is LocalSource -> source.getFormat(chapter.chapter.toSChapter()).let { format ->
                 when (format) {
                     is Format.Directory -> DirectoryPageLoader(format.file)

@@ -466,7 +466,10 @@ class ReaderActivity : BaseActivity() {
             visible = state.menuVisible,
 
             mangaTitle = state.manga?.title,
-            chapterTitle = state.currentChapter?.chapter?.name,
+            chapterTitle = state.currentChapter?.let { chapter ->
+                chapter.contentSourceLabel?.let { label -> "[$label] ${chapter.chapter.name}" }
+                    ?: chapter.chapter.name
+            },
             navigateUp = onBackPressedDispatcher::onBackPressed,
             onClickTopAppBar = ::openMangaScreen,
             bookmarked = state.bookmarked,

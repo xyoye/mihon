@@ -107,6 +107,21 @@ class WebDavClient(
     }
 
     /**
+     * Reads a size-bounded remote resource completely, primarily one image from an image-folder chapter.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @return Response bytes.
+     */
+    suspend fun readAll(config: ThirdPartySourceConfig, pathSegments: List<String>): ByteArray {
+        val request = request(config, pathSegments).get().build()
+        return execute(config, request).use { response ->
+            requireSuccessful(response, setOf(200))
+            response.body.bytes()
+        }
+    }
+
+    /**
      * Uploads content to a specified remote path.
      *
      * @param config Instance configuration.

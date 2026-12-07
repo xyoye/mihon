@@ -1107,4 +1107,6 @@
     <string name="xyoye_enabled">Enabled</string>
     <string name="xyoye_saved">Saved</string>
     <string name="xyoye_invalid_config">Enter a valid name, URL, username, and timeout</string>
+    <string name="xyoye_source_local">Local</string>
+    <string name="xyoye_source_plugin">Extension</string>
 </resources>

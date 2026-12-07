@@ -974,4 +974,6 @@
     <string name="xyoye_enabled">启用</string>
     <string name="xyoye_saved">已保存</string>
     <string name="xyoye_invalid_config">请输入有效的名称、地址、用户名和超时</string>
+    <string name="xyoye_source_local">本地</string>
+    <string name="xyoye_source_plugin">插件</string>
 </resources>
