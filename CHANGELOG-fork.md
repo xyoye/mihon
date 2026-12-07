@@ -12,7 +12,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Add source diagnostics to single-chapter selection, covering local, third-party, cache, and plugin status with a temporary reader source override.
 - Support generating CBZ files from local downloads or plugin chapters and synchronizing them to WebDAV; same-name content is skipped by default and publication uses staging plus an atomic move.
 - Show the content source used by the current reader session in the chapter subtitle.
-- Scan third-party sources from manga details with a 60-second validity period and cache chapter matches; chapter rows show status with cloud icons and can open from third-party sources only.
+- Scan third-party sources from manga details with a 60-second validity period and cache chapter matches; the toolbar provides independent refresh, while chapter rows show cloud status and can open from third-party sources only.
 
 ### Added and improved
 

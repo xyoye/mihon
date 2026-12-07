@@ -54,7 +54,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -194,7 +193,7 @@ class MangaViewModel(
     // Show persisted third-party scan cache first, then replace it with the background scan result.
     private val thirdPartyScanSnapshot = MutableStateFlow(ThirdPartyMangaScanSnapshot())
 
-    // Automatic and pull-to-refresh forced scans share a task to avoid listing the same manga's remote directory twice.
+    // Automatic and toolbar manual scans share a task to avoid listing the same manga's remote directory twice.
     private var thirdPartyScanJob: Job? = null
 
     private val downloadStates = MutableStateFlow(emptyMap<Long, Download.State>())
@@ -353,8 +352,6 @@ class MangaViewModel(
                 fetchDetails = true,
                 fetchChapters = true,
             )
-            thirdPartyScanJob?.cancelAndJoin()
-            refreshThirdPartySourcesNow(force = true)
             isRefreshingData.value = false
         }
     }

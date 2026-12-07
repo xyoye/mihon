@@ -170,6 +170,9 @@ class MangaScreen(
             onTagSearch = { scope.launch { performGenreSearch(navigator, it, viewModel.source!!) } },
             onFilterButtonClicked = viewModel::showSettingsDialog,
             onRefresh = viewModel::fetchAllFromSource,
+            onThirdPartyRefresh = {
+                viewModel.refreshThirdPartySources(force = true)
+            }.takeIf { successState.thirdPartyScanSnapshot.hasEnabledSources },
             onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
             onCoverClicked = viewModel::showCoverDialog,

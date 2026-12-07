@@ -17,6 +17,7 @@ import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Cloud
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
@@ -32,6 +33,7 @@ fun MangaToolbar(
     navigateUp: () -> Unit,
     onClickFilter: () -> Unit,
     onClickShare: (() -> Unit)?,
+    onClickThirdPartyRefresh: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
     onClickEditCategory: (() -> Unit)?,
     onClickRefresh: () -> Unit,
@@ -92,6 +94,15 @@ fun MangaToolbar(
                             ),
                         )
                         return@buildList
+                    }
+                    if (onClickThirdPartyRefresh != null) {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(MR.strings.xyoye_refresh_third_party_sources),
+                                icon = MaterialSymbols.Rounded.Cloud,
+                                onClick = onClickThirdPartyRefresh,
+                            ),
+                        )
                     }
                     if (onClickDownload != null) {
                         add(

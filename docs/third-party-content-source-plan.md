@@ -169,6 +169,7 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | Two devices update metadata concurrently | ETag conflict triggers reread and merge |
 | Remote manga is not in the library | It is not scanned or imported into the library |
 | Enabled third-party sources exist on detail entry | Cached matches appear first, then refresh; leaving cancels the scan |
+| Cloud refresh toolbar button | Refreshes when idle, failed, or complete; cancels while refreshing |
 | Manga-detail pull-to-refresh | Runs only native manga and chapter refresh and does not wait for source scan |
 | Remote CBZ size is zero | Shows the ordinary cloud icon and is not marked synchronized |
 | Chapter cloud button | Opens only third-party sources in order |
