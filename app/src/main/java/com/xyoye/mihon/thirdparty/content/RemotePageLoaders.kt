@@ -17,6 +17,7 @@ import mihon.core.archive.ArchiveReader
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import kotlin.math.ceil
 
 /**
  * @author xyoye1997@outlook.com
@@ -59,9 +60,20 @@ private class RemoteArchivePageLoader(
     private val callbackThread = HandlerThread("xyoye-webdav-range").apply { start() }
     private val descriptor: ParcelFileDescriptor
     private val reader: ArchiveReader
+    private val rangeCache: RemoteRangeBlockCache
+    // Measure the chapter initial-open budget from remote loader creation; the reader handles timeout fallback to the next source.
+    private val deadlineNanos = System.nanoTime() + chapter.source.timeoutSeconds * 1_000_000_000L
 
     init {
         val size = chapter.resource.contentLength ?: throw IOException("Missing WebDAV content length")
+        rangeCache = RemoteRangeBlockCache(size) { start, end ->
+            val remainingMillis = (deadlineNanos - System.nanoTime()) / 1_000_000
+            if (remainingMillis <= 0) throw IOException("WebDAV chapter opening budget exceeded")
+            val requestConfig = chapter.source.copy(
+                timeoutSeconds = ceil(remainingMillis / 1000.0).toInt().coerceAtLeast(1),
+            )
+            client.readRange(requestConfig, chapter.pathSegments, start, end)
+        }
         val storageManager = context.getSystemService(StorageManager::class.java)
         descriptor = storageManager.openProxyFileDescriptor(
             ParcelFileDescriptor.MODE_READ_ONLY,
@@ -70,8 +82,7 @@ private class RemoteArchivePageLoader(
 
                 override fun onRead(offset: Long, requestedSize: Int, data: ByteArray): Int {
                     if (offset >= size) return 0
-                    val end = (offset + requestedSize - 1).coerceAtMost(size - 1)
-                    val bytes = runBlocking { client.readRange(chapter.source, chapter.pathSegments, offset, end) }
+                    val bytes = runBlocking { rangeCache.read(offset, requestedSize) }
                     bytes.copyInto(data)
                     return bytes.size
                 }
@@ -101,6 +112,58 @@ private class RemoteArchivePageLoader(
         reader.close()
         descriptor.close()
         callbackThread.quitSafely()
+    }
+
+}
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/07
+ * @desc Coalesces random reads into fixed blocks to reduce small WebDAV Range requests.
+ */
+internal class RemoteRangeBlockCache(
+    private val fileSize: Long,
+    private val fetch: suspend (start: Long, endInclusive: Long) -> ByteArray,
+) {
+    // Retain at most 4 MiB per reader session so large chapter indexes cannot cause unbounded memory growth.
+    private val blocks = object : LinkedHashMap<Long, ByteArray>(MAX_BLOCKS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) = size > MAX_BLOCKS
+    }
+
+    /**
+     * Reads a range, reusing or combining cached blocks as needed.
+     *
+     * @param offset Start offset.
+     * @param requestedSize Requested length.
+     * @return The bytes actually read.
+     */
+    suspend fun read(offset: Long, requestedSize: Int): ByteArray {
+        if (offset >= fileSize || requestedSize <= 0) return ByteArray(0)
+        val outputSize = requestedSize.toLong().coerceAtMost(fileSize - offset).toInt()
+        val output = ByteArray(outputSize)
+        var copied = 0
+        while (copied < outputSize) {
+            val position = offset + copied
+            val blockIndex = position / BLOCK_SIZE
+            val blockOffset = (position % BLOCK_SIZE).toInt()
+            val block = blocks[blockIndex] ?: loadBlock(blockIndex).also { blocks[blockIndex] = it }
+            val count = (outputSize - copied).coerceAtMost(block.size - blockOffset)
+            block.copyInto(output, copied, blockOffset, blockOffset + count)
+            copied += count
+        }
+        return output
+    }
+
+    /** Loads one cache block. */
+    private suspend fun loadBlock(blockIndex: Long): ByteArray {
+        val start = blockIndex * BLOCK_SIZE
+        val end = (start + BLOCK_SIZE - 1).coerceAtMost(fileSize - 1)
+        return fetch(start, end)
+    }
+
+    companion object {
+        private const val BLOCK_SIZE = 256 * 1024L
+        private const val MAX_BLOCKS = 16
     }
 }
 

@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.content
 
+import android.content.Context
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.model.SourceFailureReason
@@ -7,9 +8,11 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.cache.ChapterCache
-import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
+import mihon.core.archive.archiveReader
+import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
@@ -21,7 +24,8 @@ import tachiyomi.domain.manga.model.Manga
 @Inject
 @SingleIn(AppScope::class)
 class ChapterSourceDiagnoser(
-    private val downloadManager: DownloadManager,
+    private val context: Context,
+    private val downloadProvider: DownloadProvider,
     private val chapterCache: ChapterCache,
     private val thirdPartyContentResolver: ThirdPartyContentResolver,
 ) {
@@ -34,18 +38,35 @@ class ChapterSourceDiagnoser(
      * @return Full Source Diagnosis.
      */
     suspend fun diagnose(manga: Manga, chapter: Chapter, source: Source): List<ChapterSourceDiagnostic> {
-        val localAvailable = downloadManager.isChapterDownloadedOnDisk(
+        val localFile = downloadProvider.findChapterDir(
             chapter.name,
             chapter.scanlator,
             chapter.url,
             manga.title,
             source,
         )
+        val localAvailable = localFile?.let { file ->
+            runCatching {
+                if (file.isFile) {
+                    file.archiveReader(context).use { reader -> reader.useEntries { entries -> entries.any() } }
+                } else {
+                    file.listFiles().orEmpty().any { child ->
+                        child.isFile && ImageUtil.isImage(child.name) { child.openInputStream() }
+                    }
+                }
+            }.getOrDefault(false)
+        } == true
         val local = ChapterSourceDiagnostic(
             sourceKind = ContentSourceKind.LOCAL,
             sourceName = "Local",
             available = localAvailable,
-            failureReason = SourceFailureReason.NOT_FOUND.takeIf { !localAvailable },
+            format = localFile?.let { if (it.isFile) com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat.CBZ else com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat.IMAGE_DIRECTORY },
+            size = localFile?.takeIf { it.isFile }?.length(),
+            failureReason = when {
+                localFile == null -> SourceFailureReason.NOT_FOUND
+                !localAvailable -> SourceFailureReason.CORRUPTED_CONTENT
+                else -> null
+            },
         )
         val remote = thirdPartyContentResolver.diagnose(manga, chapter, source)
         val cachedPages = runCatching { chapterCache.getPageListFromCache(chapter) }.getOrNull().orEmpty()
