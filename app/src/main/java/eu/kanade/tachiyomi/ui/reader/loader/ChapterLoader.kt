@@ -66,7 +66,9 @@ class ChapterLoader(
                         pages = selected.first.getPages()
                         break
                     } catch (error: Throwable) {
-                        if (sourceOverride != null) throw error
+                        val canTryNextThirdPartySource = sourceOverride == ContentSourceKind.THIRD_PARTY &&
+                            thirdPartySourceId == null
+                        if (sourceOverride != null && !canTryNextThirdPartySource) throw error
                         // After the current source fails initial opening, switch the whole chapter to the next source and never mix pages from different sources in one session.
                         selected.first.recycle()
                         if (selected.second == ContentSourceKind.THIRD_PARTY) {
@@ -131,11 +133,14 @@ class ChapterLoader(
                 return Triple(createDownloadPageLoader(chapter), ContentSourceKind.LOCAL, null)
             }
             ContentSourceKind.THIRD_PARTY -> {
-                val sourceId = checkNotNull(thirdPartySourceId)
-                val remote =
-                    checkNotNull(thirdPartyContentResolver.findBySourceId(sourceId, manga, dbChapter, source)) {
-                        "Requested third-party chapter is unavailable"
-                    }
+                val remote = if (thirdPartySourceId != null) {
+                    thirdPartyContentResolver.findBySourceId(thirdPartySourceId, manga, dbChapter, source)
+                } else {
+                    thirdPartyContentResolver.findFirst(manga, dbChapter, source, excludedThirdPartyIds)
+                }
+                checkNotNull(remote) {
+                    "Requested third-party chapter is unavailable"
+                }
                 chapter.contentSourceLabel = remote.source.name
                 return Triple(
                     RemotePageLoaderFactory.create(context, remote, webDavClient),

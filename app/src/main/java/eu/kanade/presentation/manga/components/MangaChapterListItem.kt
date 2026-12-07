@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.thirdparty.ui.ThirdPartyChapterCloudIcon
 import eu.kanade.tachiyomi.data.download.model.Download
 import me.saket.swipe.SwipeableActionsBox
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -61,6 +62,9 @@ fun MangaChapterListItem(
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
+    thirdPartySourceMatched: Boolean?,
+    thirdPartySourceEnabled: Boolean,
+    onThirdPartySourceClick: () -> Unit,
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -171,9 +175,15 @@ fun MangaChapterListItem(
                 }
             }
 
+            if (thirdPartySourceMatched != null) {
+                ThirdPartyChapterCloudIcon(
+                    matched = thirdPartySourceMatched,
+                    enabled = thirdPartySourceEnabled,
+                    onClick = onThirdPartySourceClick,
+                )
+            }
             ChapterDownloadIndicator(
                 enabled = downloadIndicatorEnabled,
-                modifier = Modifier.padding(start = 4.dp),
                 downloadStateProvider = downloadStateProvider,
                 downloadProgressProvider = downloadProgressProvider,
                 onClick = { onDownloadClick?.invoke(it) },

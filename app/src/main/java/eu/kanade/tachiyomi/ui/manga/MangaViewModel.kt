@@ -12,6 +12,8 @@ import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -51,6 +53,8 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -139,6 +143,7 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    private val thirdPartyMangaScanner: ThirdPartyMangaScanner,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -185,6 +190,12 @@ class MangaViewModel(
     private val dialog = MutableStateFlow<Dialog?>(null)
 
     private val isRefreshingData = MutableStateFlow(false)
+
+    // Show persisted third-party scan cache first, then replace it with the background scan result.
+    private val thirdPartyScanSnapshot = MutableStateFlow(ThirdPartyMangaScanSnapshot())
+
+    // Automatic and pull-to-refresh forced scans share a task to avoid listing the same manga's remote directory twice.
+    private var thirdPartyScanJob: Job? = null
 
     private val downloadStates = MutableStateFlow(emptyMap<Long, Download.State>())
 
@@ -254,13 +265,13 @@ class MangaViewModel(
         scanlators,
         trackers,
         combine(selectedChapterIds, queuedDownloadStates.pausedWhileUnsubscribed(), ::Pair),
-        combine(dialog, isRefreshingData, ::Pair),
+        combine(dialog, isRefreshingData, thirdPartyScanSnapshot, ::Triple),
     ) {
             mangaAndChapters,
             (availableScanlators, excludedScanlators),
             (trackingCount, hasLoggedInTrackers),
             (selectedIds, downloads),
-            (dialog, isRefreshingData),
+            (dialog, isRefreshingData, thirdPartyScanSnapshot),
         ->
         State.Success(
             manga = mangaAndChapters.manga,
@@ -280,6 +291,7 @@ class MangaViewModel(
             trackingCount = trackingCount,
             hasLoggedInTrackers = hasLoggedInTrackers,
             isRefreshingData = isRefreshingData,
+            thirdPartyScanSnapshot = thirdPartyScanSnapshot,
             dialog = dialog,
             hideMissingChapters = hideMissingChapters,
         )
@@ -341,7 +353,37 @@ class MangaViewModel(
                 fetchDetails = true,
                 fetchChapters = true,
             )
+            thirdPartyScanJob?.cancelAndJoin()
+            refreshThirdPartySourcesNow(force = true)
             isRefreshingData.value = false
+        }
+    }
+
+    /**
+     * Reads local match cache and scans third-party directories for the current manga when the cache expires.
+     *
+     * @param prioritize Whether to put a single chapter task at the head of the team.
+     */
+    fun refreshThirdPartySources(force: Boolean = false) {
+        if (!force && thirdPartyScanJob?.isActive == true) return
+        if (force) thirdPartyScanJob?.cancel()
+        thirdPartyScanJob = viewModelScope.launch {
+            refreshThirdPartySourcesNow(force)
+        }
+    }
+
+    /** Refreshes third-party scan state from the latest database chapter list. */
+    private suspend fun refreshThirdPartySourcesNow(force: Boolean) {
+        val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true).first()
+        val source = sourceManager.getOrStub(manga.source)
+        val cached = withContext(Dispatchers.IO) {
+            thirdPartyMangaScanner.getCachedSnapshot(manga, chapters, source)
+        }
+        thirdPartyScanSnapshot.value = cached
+        if (force || !cached.isFresh) {
+            thirdPartyScanSnapshot.value = withContext(Dispatchers.IO) {
+                thirdPartyMangaScanner.scan(manga, chapters, source)
+            }
         }
     }
 
@@ -1108,6 +1150,7 @@ class MangaViewModel(
             val trackingCount: Int = 0,
             val hasLoggedInTrackers: Boolean = false,
             val isRefreshingData: Boolean = false,
+            val thirdPartyScanSnapshot: ThirdPartyMangaScanSnapshot = ThirdPartyMangaScanSnapshot(),
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
         ) : State {

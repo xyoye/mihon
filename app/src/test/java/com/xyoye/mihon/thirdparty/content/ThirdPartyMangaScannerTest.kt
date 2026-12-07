@@ -1,0 +1,148 @@
+package com.xyoye.mihon.thirdparty.content
+
+import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
+import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
+import com.xyoye.mihon.thirdparty.model.ThirdPartySourceSettings
+import com.xyoye.mihon.thirdparty.model.ThirdPartySourceType
+import com.xyoye.mihon.thirdparty.webdav.WebDavClient
+import com.xyoye.mihon.thirdparty.webdav.WebDavException
+import com.xyoye.mihon.thirdparty.webdav.WebDavResource
+import eu.kanade.tachiyomi.data.download.DownloadProvider
+import eu.kanade.tachiyomi.source.Source
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
+import java.io.IOException
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/07
+ * @desc Verifies full third-party scans, resource filtering, and fallback to cached results on failure.
+ */
+class ThirdPartyMangaScannerTest {
+
+    /** Validates a single instance to list a directory only once and filters a zero byte CBZ. */
+    @Test
+    fun scansMangaDirectoryOnceAndMatchesValidChapters() = runTest {
+        val fixture = createFixture()
+        coEvery { fixture.webDavClient.propFind(fixture.config, listOf("Mihon", "十罪"), 1) } returns listOf(
+            resource("第46话.cbz", contentLength = 0L),
+            resource("第47话.cbz", contentLength = 1024L),
+            resource("第48话", isDirectory = true),
+            resource("第49话.part", contentLength = 1024L),
+        )
+
+        val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+
+        snapshot.hasEnabledSources shouldBe true
+        snapshot.isFresh shouldBe true
+        snapshot.matchedChapterIds.shouldContainExactlyInAnyOrder(47L, 48L)
+        coVerify(exactly = 1) {
+            fixture.webDavClient.propFind(fixture.config, listOf("Mihon", "十罪"), 1)
+        }
+    }
+
+    /** Continues to use the last successful local cache when validating a failed refresher. */
+    @Test
+    fun retainsPreviousMatchesWhenScanFails() = runTest {
+        val fixture = createFixture()
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } returns listOf(
+            resource("第47话.cbz", contentLength = 1024L),
+        )
+        fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } throws
+            WebDavException.Network(IOException("offline"))
+
+        val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+
+        snapshot.matchedChapterIds shouldBe setOf(47L)
+    }
+
+    /** Creates a test environment that contains an instance to enable WebDAV and four chapters. */
+    private fun createFixture(): Fixture {
+        val preferenceStore = InMemoryPreferenceStore()
+        val json = Json { ignoreUnknownKeys = true }
+        val preferences = ThirdPartySourcePreferences(preferenceStore, json)
+        val config = ThirdPartySourceConfig(
+            id = "dav-1",
+            name = "WebDAV",
+            type = ThirdPartySourceType.WEB_DAV,
+            baseUrl = "http://example.invalid/root/",
+            username = "tester",
+        )
+        preferences.settings.set(ThirdPartySourceSettings(instances = listOf(config)))
+
+        val manga = mockk<Manga> { every { title } returns "十罪" }
+        val source = mockk<Source>()
+        val chapters = (46L..49L).map { number ->
+            mockk<Chapter> {
+                every { id } returns number
+                every { name } returns "第${number}话"
+                every { scanlator } returns null
+                every { url } returns "/chapter/$number"
+            }
+        }
+        val downloadProvider = mockk<DownloadProvider> {
+            every { getSourceDirName(source) } returns "Mihon"
+            every { getMangaDirName("十罪") } returns "十罪"
+            (46L..49L).forEach { number ->
+                val chapterName = "第${number}话"
+                every {
+                    getValidChapterDirNames(chapterName, null, "/chapter/$number")
+                } returns listOf(chapterName, "$chapterName.cbz")
+            }
+        }
+        val webDavClient = mockk<WebDavClient>()
+        val scanner = ThirdPartyMangaScanner(
+            preferences = preferences,
+            cacheStore = ThirdPartyMangaScanCacheStore(preferenceStore, json),
+            downloadProvider = downloadProvider,
+            webDavClient = webDavClient,
+        )
+        return Fixture(scanner, webDavClient, config, manga, chapters, source)
+    }
+
+    /** Creates WebDAV directory entries. */
+    private fun resource(
+        name: String,
+        isDirectory: Boolean = false,
+        contentLength: Long? = null,
+    ): WebDavResource {
+        return WebDavResource(
+            href = "/$name",
+            displayName = name,
+            isDirectory = isDirectory,
+            contentLength = contentLength,
+            etag = null,
+        )
+    }
+
+    /**
+     * @author xyoye1997@outlook.com
+     * @time 2026/12/07
+     * @desc Holds dependencies used by third-party manga scan tests.
+     */
+    private data class Fixture(
+        // Scanner.
+        val scanner: ThirdPartyMangaScanner,
+        // A WebDAV client that can verify the number of calls.
+        val webDavClient: WebDavClient,
+        // Third-party instance configuration used for testing.
+        val config: ThirdPartySourceConfig,
+        // Test manga.
+        val manga: Manga,
+        // Test chapter list.
+        val chapters: List<Chapter>,
+        // Test the plugin source.
+        val source: Source,
+    )
+}

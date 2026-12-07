@@ -98,6 +98,9 @@ Acceptance: configure, test, reorder, leave, and restore the configuration on a 
 - Implement `.mihon/` protocol version, identity lookup, and manga/chapter location indexes.
 - Without an index hit, probe only expected paths for the current library manga rather than scanning the whole remote root.
 - Test Unicode, special characters, plugin migration aliases, and historical names.
+- On each manga-detail entry, show local scan cache first, then refresh every enabled third-party instance; cancel the scan when
+- List each manga directory once per instance and match chapter candidates in bulk; pull-to-refresh ignores the cache TTL.
+- Match CBZ files only when their size is greater than zero; match image folders by directory existence.
 
 Acceptance: the device recognizes chapter 47 of *Shizui* on test WebDAV, shows the synchronized cloud icon, and caches the match.
 
@@ -118,6 +121,8 @@ Acceptance: open chapter 47 of *Shizui* from test WebDAV and show the WebDAV ins
 - Allow `Open once` for available sources and `Sync here` for missing third-party sources.
 - Show the actual source label before the chapter name and update it after fallback.
 - Provide states for loading, timeout, authentication failure, corrupt content, and total source failure.
+- Place the cloud icon to the left of the download icon; hide it without configured third-party sources and match the download
+- Cloud-button opening tries third-party instances in order and never falls back to local, cache, or plugin sources.
 
 Acceptance: verify remote opening, plugin opening, and failure fallback for chapter 47 on a device.
 
@@ -163,6 +168,10 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | Remote same-name file exists | Synchronization skips and records the result by default |
 | Two devices update metadata concurrently | ETag conflict triggers reread and merge |
 | Remote manga is not in the library | It is not scanned or imported into the library |
+| Enabled third-party sources exist on detail entry | Cached matches appear first, then refresh; leaving cancels the scan |
+| Manga-detail pull-to-refresh | Runs only native manga and chapter refresh and does not wait for source scan |
+| Remote CBZ size is zero | Shows the ordinary cloud icon and is not marked synchronized |
+| Chapter cloud button | Opens only third-party sources in order |
 | App restart | Configuration, ordering, and non-sensitive state restore correctly |
 
 ## Commit plan

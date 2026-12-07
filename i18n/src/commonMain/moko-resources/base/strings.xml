@@ -1121,6 +1121,8 @@
     <string name="xyoye_global_source_order">Global source order</string>
     <string name="xyoye_source_instances">Third-party instances</string>
     <string name="xyoye_source_third_party">Third-party sources</string>
+    <string name="xyoye_open_from_third_party_sources">Open from third-party sources</string>
+    <string name="xyoye_third_party_chapter_available">Available in a third-party source; open chapter</string>
     <string name="xyoye_source_cache">Cache</string>
     <string name="xyoye_webdav_source">WebDAV source</string>
     <string name="xyoye_delete_source_title">Delete source?</string>

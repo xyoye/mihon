@@ -23,6 +23,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.xyoye.mihon.thirdparty.content.ChapterSyncResult
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.hasCustomCover
@@ -104,6 +105,7 @@ class MangaScreen(
         val isHttpSource = remember { successState.source is HttpSource }
 
         LaunchedEffect(successState.manga, viewModel.source) {
+            viewModel.refreshThirdPartySources()
             if (isHttpSource) {
                 try {
                     withContext(Dispatchers.IO) {
@@ -124,6 +126,16 @@ class MangaScreen(
             chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
             navigateUp = navigator::pop,
             onChapterClicked = { openChapter(context, it) },
+            onThirdPartyChapterClicked = { chapter ->
+                context.startActivity(
+                    ReaderActivity.newIntent(
+                        context = context,
+                        mangaId = chapter.mangaId,
+                        chapterId = chapter.id,
+                        sourceKind = ContentSourceKind.THIRD_PARTY,
+                    ),
+                )
+            },
             onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
             downloadProgressProvider = viewModel::getDownloadProgress,
             onAddToLibraryClicked = {

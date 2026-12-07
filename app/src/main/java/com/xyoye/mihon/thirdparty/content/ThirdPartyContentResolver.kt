@@ -14,6 +14,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
+import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
@@ -51,7 +52,13 @@ class ThirdPartyContentResolver(
         excludedSourceIds: Set<String> = emptySet(),
     ): RemoteChapter? {
         preferences.settings.get().instances.filter { it.enabled && it.id !in excludedSourceIds }.forEach { config ->
-            find(config, manga, chapter, source)?.let { return it }
+            try {
+                find(config, manga, chapter, source)?.let { return it }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: WebDavException) {
+                // Continue to try the next instance when the individual third-party case is not accessible and avoid disrupting the sequence of user configurations.
+            }
         }
         return null
     }
@@ -134,7 +141,11 @@ class ThirdPartyContentResolver(
         } catch (_: WebDavException.NotFound) {
             emptyList()
         }
-        resources.firstOrNull { it.displayName in candidates }?.let { resource ->
+        resources.firstOrNull { resource ->
+            val validCbz = resource.displayName.endsWith(".cbz", ignoreCase = true) &&
+                (resource.contentLength ?: 0L) > 0L
+            resource.displayName in candidates && (resource.isDirectory || validCbz)
+        }?.let { resource ->
             val format = if (resource.isDirectory) {
                 ThirdPartyContentFormat.IMAGE_DIRECTORY
             } else if (resource.displayName.endsWith(".cbz", ignoreCase = true)) {
