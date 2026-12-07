@@ -57,17 +57,28 @@ class ChapterLoader(
         withContext(Dispatchers.IO) {
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
-                var loader = getPageLoader(chapter)
-                var pages = try {
-                    loader.getPages()
-                } catch (error: Throwable) {
-                    if (loader !is ThirdPartyPageLoader || sourceOverride != null) throw error
-                    // When remote content times out, is corrupt, or lacks Range support, fall back the whole chapter to native sources without mixing pages.
-                    loader.recycle()
-                    chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
-                    loader = getNativePageLoader(chapter)
-                    loader.getPages()
+                val excludedKinds = mutableSetOf<ContentSourceKind>()
+                val excludedThirdPartyIds = mutableSetOf<String>()
+                var selected = getPageLoader(chapter, excludedKinds, excludedThirdPartyIds)
+                var pages: List<eu.kanade.tachiyomi.ui.reader.model.ReaderPage>
+                while (true) {
+                    try {
+                        pages = selected.first.getPages()
+                        break
+                    } catch (error: Throwable) {
+                        if (sourceOverride != null) throw error
+                        // After the current source fails initial opening, switch the whole chapter to the next source and never mix pages from different sources in one session.
+                        selected.first.recycle()
+                        if (selected.second == ContentSourceKind.THIRD_PARTY) {
+                            val remoteLoader = selected.first as ThirdPartyPageLoader
+                            excludedThirdPartyIds += remoteLoader.thirdPartySourceId
+                        } else {
+                            excludedKinds += selected.second
+                        }
+                        selected = getPageLoader(chapter, excludedKinds, excludedThirdPartyIds)
+                    }
                 }
+                val loader = selected.first
                 chapter.pageLoader = loader
                 pages = pages.onEach { it.chapter = chapter }
 
@@ -99,7 +110,11 @@ class ChapterLoader(
     /**
      * Returns the page loader to use for this [chapter].
      */
-    private suspend fun getPageLoader(chapter: ReaderChapter): PageLoader {
+    private suspend fun getPageLoader(
+        chapter: ReaderChapter,
+        excludedKinds: Set<ContentSourceKind>,
+        excludedThirdPartyIds: Set<String>,
+    ): Triple<PageLoader, ContentSourceKind, String?> {
         val dbChapter = chapter.chapter
         val isDownloaded = downloadManager.isChapterDownloadedOnDisk(
             dbChapter.name,
@@ -113,7 +128,7 @@ class ChapterLoader(
             ContentSourceKind.LOCAL -> {
                 check(isDownloaded) { "Requested local chapter is unavailable" }
                 chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local)
-                return createDownloadPageLoader(chapter)
+                return Triple(createDownloadPageLoader(chapter), ContentSourceKind.LOCAL, null)
             }
             ContentSourceKind.THIRD_PARTY -> {
                 val sourceId = checkNotNull(thirdPartySourceId)
@@ -121,7 +136,11 @@ class ChapterLoader(
                     "Requested third-party chapter is unavailable"
                 }
                 chapter.contentSourceLabel = remote.source.name
-                return RemotePageLoaderFactory.create(context, remote, webDavClient)
+                return Triple(
+                    RemotePageLoaderFactory.create(context, remote, webDavClient),
+                    ContentSourceKind.THIRD_PARTY,
+                    remote.source.id,
+                )
             }
             ContentSourceKind.CACHE, ContentSourceKind.PLUGIN -> {
                 if (sourceOverride == ContentSourceKind.CACHE) {
@@ -130,27 +149,33 @@ class ChapterLoader(
                 chapter.contentSourceLabel = context.stringResource(
                     if (sourceOverride == ContentSourceKind.CACHE) MR.strings.xyoye_source_cache else MR.strings.xyoye_source_plugin,
                 )
-                return getNativePageLoader(chapter)
+                return Triple(getNativePageLoader(chapter), sourceOverride, null)
             }
             null -> Unit
         }
         thirdPartyContentResolver.getSourceOrder().forEach { kind ->
+            if (kind in excludedKinds) return@forEach
             when (kind) {
                 ContentSourceKind.LOCAL -> if (isDownloaded) {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local)
-                    return createDownloadPageLoader(chapter)
+                    return Triple(createDownloadPageLoader(chapter), kind, null)
                 }
-                ContentSourceKind.THIRD_PARTY -> thirdPartyContentResolver.findFirst(manga, dbChapter, source)?.let { remote ->
+                ContentSourceKind.THIRD_PARTY -> thirdPartyContentResolver.findFirst(
+                    manga,
+                    dbChapter,
+                    source,
+                    excludedThirdPartyIds,
+                )?.let { remote ->
                     chapter.contentSourceLabel = remote.source.name
-                    return RemotePageLoaderFactory.create(context, remote, webDavClient)
+                    return Triple(RemotePageLoaderFactory.create(context, remote, webDavClient), kind, remote.source.id)
                 }
                 ContentSourceKind.CACHE -> if (isChapterFullyCached(chapter)) {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_cache)
-                    return getNativePageLoader(chapter)
+                    return Triple(getNativePageLoader(chapter), kind, null)
                 }
                 ContentSourceKind.PLUGIN -> {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
-                    return getNativePageLoader(chapter)
+                    return Triple(getNativePageLoader(chapter), kind, null)
                 }
             }
         }

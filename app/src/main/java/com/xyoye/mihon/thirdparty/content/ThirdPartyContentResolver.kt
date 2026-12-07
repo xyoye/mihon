@@ -44,8 +44,13 @@ class ThirdPartyContentResolver(
      * @param source Plugin source.
      * @return First remote chapter; returns null when all is missing.
      */
-    suspend fun findFirst(manga: Manga, chapter: Chapter, source: Source): RemoteChapter? {
-        preferences.settings.get().instances.filter { it.enabled }.forEach { config ->
+    suspend fun findFirst(
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+        excludedSourceIds: Set<String> = emptySet(),
+    ): RemoteChapter? {
+        preferences.settings.get().instances.filter { it.enabled && it.id !in excludedSourceIds }.forEach { config ->
             find(config, manga, chapter, source)?.let { return it }
         }
         return null

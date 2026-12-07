@@ -42,7 +42,9 @@ object RemotePageLoaderFactory {
 }
 
 /** Page-loader protocol for source fallback, foreground reads, and chapter-level preloading. */
-interface ThirdPartyPageLoader
+interface ThirdPartyPageLoader {
+    val thirdPartySourceId: String
+}
 
 /**
  * @author xyoye1997@outlook.com
@@ -54,6 +56,7 @@ private class RemoteArchivePageLoader(
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
 ) : PageLoader(), ThirdPartyPageLoader {
+    override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
 
     // Proxy callbacks must run on a dedicated thread so archive reads cannot block the main thread.
@@ -176,6 +179,7 @@ private class RemoteDirectoryPageLoader(
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
 ) : PageLoader(), ThirdPartyPageLoader {
+    override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
 
     override suspend fun getPages(): List<ReaderPage> {
