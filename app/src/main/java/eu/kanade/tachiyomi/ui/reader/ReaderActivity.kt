@@ -102,6 +102,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.ByteArrayOutputStream
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import kotlin.time.Duration.Companion.seconds
 
 class ReaderActivity : BaseActivity() {
@@ -109,10 +110,18 @@ class ReaderActivity : BaseActivity() {
     private val graph: AppGraph by lazy { metroGraph() }
 
     companion object {
-        fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
+        fun newIntent(
+            context: Context,
+            mangaId: Long?,
+            chapterId: Long?,
+            sourceKind: ContentSourceKind? = null,
+            thirdPartySourceId: String? = null,
+        ): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
                 putExtra("chapter", chapterId)
+                sourceKind?.let { putExtra("xyoye_source_kind", it.name) }
+                thirdPartySourceId?.let { putExtra("xyoye_third_party_source_id", it) }
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }

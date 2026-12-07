@@ -4,6 +4,7 @@ import android.content.Context
 import com.xyoye.mihon.thirdparty.config.ThirdPartyCredentialStore
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
+import com.xyoye.mihon.thirdparty.content.ChapterSourceDiagnoser
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
@@ -101,6 +102,7 @@ interface AppGraph : ViewModelGraph {
     val thirdPartyCredentialStore: ThirdPartyCredentialStore
     val webDavClient: WebDavClient
     val thirdPartyContentResolver: ThirdPartyContentResolver
+    val chapterSourceDiagnoser: ChapterSourceDiagnoser
 
     val crashLogUtil: CrashLogUtil
 

@@ -89,6 +89,7 @@ import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -154,6 +155,9 @@ class ReaderViewModel(
      */
     val mangaId = savedState.get<Long>("manga") ?: -1L
     private val initialChapterId = savedState.get<Long>("chapter") ?: -1L
+    private val sourceOverride = savedState.get<String>("xyoye_source_kind")
+        ?.let { name -> ContentSourceKind.entries.firstOrNull { it.name == name } }
+    private val thirdPartySourceId = savedState.get<String>("xyoye_third_party_source_id")
 
     val hasValidArgs = mangaId != -1L && initialChapterId != -1L
 
@@ -368,6 +372,8 @@ class ReaderViewModel(
                     source,
                     thirdPartyContentResolver,
                     webDavClient,
+                    sourceOverride,
+                    thirdPartySourceId,
                 )
 
                 chapterList = loadChapterList()

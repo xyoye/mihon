@@ -1109,4 +1109,9 @@
     <string name="xyoye_invalid_config">Enter a valid name, URL, username, and timeout</string>
     <string name="xyoye_source_local">Local</string>
     <string name="xyoye_source_plugin">Extension</string>
+    <string name="xyoye_chapter_source_diagnostic">Chapter source diagnostics</string>
+    <string name="xyoye_diagnose">Diagnose</string>
+    <string name="xyoye_open_once">Open once</string>
+    <string name="xyoye_source_available">Available</string>
+    <string name="xyoye_source_unavailable_detail">Unavailable: %s</string>
 </resources>

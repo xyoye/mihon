@@ -4,6 +4,7 @@ import android.content.Context
 import com.xyoye.mihon.thirdparty.content.RemotePageLoaderFactory
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.cache.ChapterCache
@@ -39,6 +40,8 @@ class ChapterLoader(
     private val source: Source,
     private val thirdPartyContentResolver: ThirdPartyContentResolver,
     private val webDavClient: WebDavClient,
+    private val sourceOverride: ContentSourceKind? = null,
+    private val thirdPartySourceId: String? = null,
 ) {
 
     /**
@@ -58,7 +61,7 @@ class ChapterLoader(
                 var pages = try {
                     loader.getPages()
                 } catch (error: Throwable) {
-                    if (loader !is ThirdPartyPageLoader) throw error
+                    if (loader !is ThirdPartyPageLoader || sourceOverride != null) throw error
                     // When remote content times out, is corrupt, or lacks Range support, fall back the whole chapter to native sources without mixing pages.
                     loader.recycle()
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
@@ -105,14 +108,30 @@ class ChapterLoader(
             manga.title,
             source,
         )
+        // A one-time source override affects only this Reader Activity and is not written to chapter or global settings.
+        when (sourceOverride) {
+            ContentSourceKind.LOCAL -> {
+                check(isDownloaded) { "Requested local chapter is unavailable" }
+                chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local)
+                return createDownloadPageLoader(chapter)
+            }
+            ContentSourceKind.THIRD_PARTY -> {
+                val sourceId = checkNotNull(thirdPartySourceId)
+                val remote = checkNotNull(thirdPartyContentResolver.findBySourceId(sourceId, manga, dbChapter, source)) {
+                    "Requested third-party chapter is unavailable"
+                }
+                chapter.contentSourceLabel = remote.source.name
+                return RemotePageLoaderFactory.create(context, remote, webDavClient)
+            }
+            ContentSourceKind.CACHE, ContentSourceKind.PLUGIN -> {
+                chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
+                return getNativePageLoader(chapter)
+            }
+            null -> Unit
+        }
         return when {
-            isDownloaded -> DownloadPageLoader(
-                chapter,
-                manga,
-                source,
-                downloadManager,
-                downloadProvider,
-            ).also { chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local) }
+            isDownloaded -> createDownloadPageLoader(chapter)
+                .also { chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local) }
             else -> {
                 val remote = thirdPartyContentResolver.findFirst(manga, dbChapter, source)
                 if (remote != null) {
@@ -124,6 +143,11 @@ class ChapterLoader(
                 }
             }
         }
+    }
+
+    /** Creates a local download chapter loader. */
+    private fun createDownloadPageLoader(chapter: ReaderChapter): PageLoader {
+        return DownloadPageLoader(chapter, manga, source, downloadManager, downloadProvider)
     }
 
     /**

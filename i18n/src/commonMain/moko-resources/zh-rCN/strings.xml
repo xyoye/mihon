@@ -976,4 +976,9 @@
     <string name="xyoye_invalid_config">请输入有效的名称、地址、用户名和超时</string>
     <string name="xyoye_source_local">本地</string>
     <string name="xyoye_source_plugin">插件</string>
+    <string name="xyoye_chapter_source_diagnostic">章节来源诊断</string>
+    <string name="xyoye_diagnose">诊断</string>
+    <string name="xyoye_open_once">打开一次</string>
+    <string name="xyoye_source_available">可用</string>
+    <string name="xyoye_source_unavailable_detail">不可用：%s</string>
 </resources>

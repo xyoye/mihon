@@ -52,12 +52,15 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
+import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
+import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -78,6 +81,9 @@ class MangaScreen(
         val context = LocalContext.current
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
+        val graph = context.appGraph
+        var diagnosticChapter by remember { mutableStateOf<Chapter?>(null) }
+        var diagnostics by remember { mutableStateOf<List<ChapterSourceDiagnostic>?>(null) }
         val viewModel =
             assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
                 create(mangaId = mangaId, isFromSource = fromSource)
@@ -164,12 +170,47 @@ class MangaScreen(
             onMultiBookmarkClicked = viewModel::bookmarkChapters,
             onMultiMarkAsReadClicked = viewModel::markChaptersRead,
             onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
+            onDiagnoseChapterClicked = { chapter ->
+                diagnosticChapter = chapter
+                diagnostics = null
+                scope.launch {
+                    diagnostics = graph.chapterSourceDiagnoser.diagnose(
+                        successState.manga,
+                        chapter,
+                        successState.source,
+                    )
+                }
+            },
             onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
             onChapterSwipe = viewModel::chapterSwipe,
             onChapterSelected = viewModel::toggleSelection,
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,
         )
+
+        diagnosticChapter?.let { chapter ->
+            ChapterSourceDiagnosticDialog(
+                diagnostics = diagnostics,
+                onDismissRequest = {
+                    diagnosticChapter = null
+                    diagnostics = null
+                },
+                onOpenOnce = { diagnostic ->
+                    diagnosticChapter = null
+                    diagnostics = null
+                    viewModel.toggleAllSelection(false)
+                    context.startActivity(
+                        ReaderActivity.newIntent(
+                            context = context,
+                            mangaId = chapter.mangaId,
+                            chapterId = chapter.id,
+                            sourceKind = diagnostic.sourceKind,
+                            thirdPartySourceId = diagnostic.sourceId,
+                        ),
+                    )
+                },
+            )
+        }
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 
