@@ -985,4 +985,11 @@
     <string name="xyoye_sync_success">章节同步成功</string>
     <string name="xyoye_sync_skipped">远端已存在同名章节，已跳过</string>
     <string name="xyoye_sync_failed_detail">同步失败：%s</string>
+    <string name="xyoye_global_source_order">全局来源顺序</string>
+    <string name="xyoye_source_instances">第三方实例</string>
+    <string name="xyoye_source_third_party">第三方源</string>
+    <string name="xyoye_source_cache">缓存</string>
+    <string name="xyoye_webdav_source">WebDAV 来源</string>
+    <string name="xyoye_delete_source_title">删除来源？</string>
+    <string name="xyoye_delete_source_message">删除“%s”及其本机保存的凭据？远端内容不会被删除。</string>
 </resources>

@@ -124,25 +124,44 @@ class ChapterLoader(
                 return RemotePageLoaderFactory.create(context, remote, webDavClient)
             }
             ContentSourceKind.CACHE, ContentSourceKind.PLUGIN -> {
-                chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
+                if (sourceOverride == ContentSourceKind.CACHE) {
+                    check(isChapterFullyCached(chapter)) { "Requested cached chapter is unavailable" }
+                }
+                chapter.contentSourceLabel = context.stringResource(
+                    if (sourceOverride == ContentSourceKind.CACHE) MR.strings.xyoye_source_cache else MR.strings.xyoye_source_plugin,
+                )
                 return getNativePageLoader(chapter)
             }
             null -> Unit
         }
-        return when {
-            isDownloaded -> createDownloadPageLoader(chapter)
-                .also { chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local) }
-            else -> {
-                val remote = thirdPartyContentResolver.findFirst(manga, dbChapter, source)
-                if (remote != null) {
+        thirdPartyContentResolver.getSourceOrder().forEach { kind ->
+            when (kind) {
+                ContentSourceKind.LOCAL -> if (isDownloaded) {
+                    chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_local)
+                    return createDownloadPageLoader(chapter)
+                }
+                ContentSourceKind.THIRD_PARTY -> thirdPartyContentResolver.findFirst(manga, dbChapter, source)?.let { remote ->
                     chapter.contentSourceLabel = remote.source.name
-                    RemotePageLoaderFactory.create(context, remote, webDavClient)
-                } else {
+                    return RemotePageLoaderFactory.create(context, remote, webDavClient)
+                }
+                ContentSourceKind.CACHE -> if (isChapterFullyCached(chapter)) {
+                    chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_cache)
+                    return getNativePageLoader(chapter)
+                }
+                ContentSourceKind.PLUGIN -> {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
-                    getNativePageLoader(chapter)
+                    return getNativePageLoader(chapter)
                 }
             }
         }
+        error("No chapter content source is available")
+    }
+
+    /** Checks whether the chapter page list and every image still exist in cache. */
+    private fun isChapterFullyCached(chapter: ReaderChapter): Boolean {
+        if (source !is HttpSource) return false
+        val pages = runCatching { chapterCache.getPageListFromCache(chapter.chapter) }.getOrNull().orEmpty()
+        return pages.isNotEmpty() && pages.all { page -> page.imageUrl?.let(chapterCache::isImageInCache) == true }
     }
 
     /** Creates a local download chapter loader. */

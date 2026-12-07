@@ -7,10 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceType
 import eu.kanade.presentation.components.AppBar
@@ -42,9 +47,7 @@ import java.util.UUID
  */
 object ThirdPartySourceSettingsScreen : Screen() {
 
-    /**
- * Draws a list of third-party instances.
-     */
+    /** Draws a third-party content source settings page. */
     @Composable
     override fun Content() {
         val context = LocalContext.current
@@ -54,21 +57,48 @@ object ThirdPartySourceSettingsScreen : Screen() {
         val credentials = graph.thirdPartyCredentialStore
         val webDavClient = graph.webDavClient
         val scope = rememberCoroutineScope()
-        val existing = remember { preferences.settings.get().instances.firstOrNull() }
+        val initialSettings = remember { preferences.settings.get() }
 
-        var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-        var baseUrl by remember { mutableStateOf(existing?.baseUrl.orEmpty()) }
-        var username by remember { mutableStateOf(existing?.username.orEmpty()) }
+        var instances by remember { mutableStateOf(initialSettings.instances) }
+        var sourceOrder by remember { mutableStateOf(initialSettings.sourceOrder) }
+        var editorVisible by remember { mutableStateOf(false) }
+        var editingId by remember { mutableStateOf<String?>(null) }
+        var deleteTarget by remember { mutableStateOf<ThirdPartySourceConfig?>(null) }
+        var name by remember { mutableStateOf("") }
+        var baseUrl by remember { mutableStateOf("") }
+        var username by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
-        var timeout by remember { mutableStateOf((existing?.timeoutSeconds ?: 10).toString()) }
-        var enabled by remember { mutableStateOf(existing?.enabled ?: true) }
+        var timeout by remember { mutableStateOf(ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS.toString()) }
+        var enabled by remember { mutableStateOf(true) }
 
-    /** Draws a third-party content source settings page. */
-        fun save(): ThirdPartySourceConfig? {
-            val timeoutSeconds = timeout.toIntOrNull()?.coerceIn(3, 120) ?: return null
+        /** Persists the current instance list and source order. */
+        fun persist(newInstances: List<ThirdPartySourceConfig> = instances, newOrder: List<ContentSourceKind> = sourceOrder) {
+            instances = newInstances
+            sourceOrder = newOrder
+            preferences.settings.set(preferences.settings.get().copy(instances = newInstances, sourceOrder = newOrder))
+        }
+
+        /** Opens the add or edit form. */
+        fun showEditor(config: ThirdPartySourceConfig?) {
+            editingId = config?.id
+            name = config?.name.orEmpty()
+            baseUrl = config?.baseUrl.orEmpty()
+            username = config?.username.orEmpty()
+            password = ""
+            timeout = (config?.timeoutSeconds ?: ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS).toString()
+            enabled = config?.enabled ?: true
+            editorVisible = true
+        }
+
+        /** Validates and saves the edit form. */
+        fun saveEditor(): ThirdPartySourceConfig? {
+            val timeoutSeconds = timeout.toIntOrNull()?.coerceIn(
+                ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS,
+                ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS,
+            ) ?: return null
             if (name.isBlank() || baseUrl.isBlank() || username.isBlank()) return null
             val config = ThirdPartySourceConfig(
-                id = existing?.id ?: UUID.randomUUID().toString(),
+                id = editingId ?: UUID.randomUUID().toString(),
                 name = name.trim(),
                 type = ThirdPartySourceType.WEB_DAV,
                 baseUrl = baseUrl.trim(),
@@ -76,9 +106,15 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 enabled = enabled,
                 timeoutSeconds = timeoutSeconds,
             )
-            val settings = preferences.settings.get()
-            preferences.settings.set(settings.copy(instances = settings.instances.filterNot { it.id == config.id } + config))
+            val existingIndex = instances.indexOfFirst { it.id == config.id }
+            val updated = if (existingIndex >= 0) {
+                instances.toMutableList().apply { set(existingIndex, config) }
+            } else {
+                instances + config
+            }
+            persist(newInstances = updated)
             if (password.isNotEmpty()) credentials.putPassword(config.id, password)
+            editorVisible = false
             return config
         }
 
@@ -95,63 +131,224 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_source_name)) })
-                }
-                item {
-                    OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_webdav_url)) })
-                }
-                item {
-                    OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_username)) })
-                }
-                item {
-                    OutlinedTextField(
-                        password,
-                        { password = it },
-                        Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(MR.strings.xyoye_password)) },
-                        visualTransformation = PasswordVisualTransformation(),
+                    Text(
+                        text = stringResource(MR.strings.xyoye_global_source_order),
+                        style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                item {
-                    OutlinedTextField(timeout, { timeout = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_timeout_seconds)) })
-                }
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(MR.strings.xyoye_enabled), Modifier.weight(1f))
-                        Switch(enabled, { enabled = it })
+                sourceOrder.forEachIndexed { index, kind ->
+                    item(key = "order_$kind") {
+                        OrderRow(
+                            title = sourceKindName(kind),
+                            canMoveUp = index > 0,
+                            canMoveDown = index < sourceOrder.lastIndex,
+                            onMoveUp = {
+                                persist(newOrder = sourceOrder.toMutableList().apply { add(index - 1, removeAt(index)) })
+                            },
+                            onMoveDown = {
+                                persist(newOrder = sourceOrder.toMutableList().apply { add(index + 1, removeAt(index)) })
+                            },
+                        )
                     }
                 }
+                item { HorizontalDivider() }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            val saved = save()
-                            Toast.makeText(context, context.contextStringResource(if (saved != null) MR.strings.xyoye_saved else MR.strings.xyoye_invalid_config), Toast.LENGTH_SHORT).show()
-                        }) { Text(stringResource(MR.strings.action_save)) }
-                        Button(onClick = {
-                            val config = save() ?: return@Button
-                            scope.launch {
-                                val result = runCatching { webDavClient.testConnection(config) }
-                                Toast.makeText(
-                                    context,
-                                    if (result.isSuccess) {
-                                        context.contextStringResource(MR.strings.xyoye_connection_success)
-                                    } else {
-                                        context.contextStringResource(
-                                            MR.strings.xyoye_connection_failed_detail,
-                                            generateSequence(result.exceptionOrNull()) { it.cause }
-                                                .lastOrNull()
-                                                ?.javaClass
-                                                ?.simpleName
-                                                .orEmpty(),
-                                        )
-                                    },
-                                    Toast.LENGTH_LONG,
-                                ).show()
-                            }
-                        }) { Text(stringResource(MR.strings.xyoye_test_connection)) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(MR.strings.xyoye_source_instances),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { showEditor(null) }) {
+                            Text(stringResource(MR.strings.action_add))
+                        }
+                    }
+                }
+                instances.forEachIndexed { index, config ->
+                    item(key = config.id) {
+                        SourceInstanceRow(
+                            config = config,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < instances.lastIndex,
+                            onEnabledChange = { value ->
+                                persist(newInstances = instances.map { if (it.id == config.id) it.copy(enabled = value) else it })
+                            },
+                            onEdit = { showEditor(config) },
+                            onDelete = { deleteTarget = config },
+                            onMoveUp = {
+                                persist(newInstances = instances.toMutableList().apply { add(index - 1, removeAt(index)) })
+                            },
+                            onMoveDown = {
+                                persist(newInstances = instances.toMutableList().apply { add(index + 1, removeAt(index)) })
+                            },
+                        )
                     }
                 }
             }
         }
+
+        if (editorVisible) {
+            SourceEditorDialog(
+                name = name,
+                onNameChange = { name = it },
+                baseUrl = baseUrl,
+                onBaseUrlChange = { baseUrl = it },
+                username = username,
+                onUsernameChange = { username = it },
+                password = password,
+                onPasswordChange = { password = it },
+                timeout = timeout,
+                onTimeoutChange = { timeout = it },
+                enabled = enabled,
+                onEnabledChange = { enabled = it },
+                onDismiss = { editorVisible = false },
+                onSave = {
+                    val saved = saveEditor()
+                    Toast.makeText(
+                        context,
+                        context.contextStringResource(if (saved != null) MR.strings.xyoye_saved else MR.strings.xyoye_invalid_config),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onTest = {
+                    val config = saveEditor() ?: return@SourceEditorDialog
+                    scope.launch {
+                        val result = runCatching { webDavClient.testConnection(config) }
+                        val text = if (result.isSuccess) {
+                            context.contextStringResource(MR.strings.xyoye_connection_success)
+                        } else {
+                            context.contextStringResource(
+                                MR.strings.xyoye_connection_failed_detail,
+                                generateSequence(result.exceptionOrNull()) { it.cause }.lastOrNull()?.javaClass?.simpleName.orEmpty(),
+                            )
+                        }
+                        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+        }
+
+        deleteTarget?.let { config ->
+            AlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                title = { Text(stringResource(MR.strings.xyoye_delete_source_title)) },
+                text = { Text(stringResource(MR.strings.xyoye_delete_source_message, config.name)) },
+                dismissButton = {
+                    TextButton(onClick = { deleteTarget = null }) { Text(stringResource(MR.strings.action_cancel)) }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        persist(newInstances = instances.filterNot { it.id == config.id })
+                        credentials.removePassword(config.id)
+                        deleteTarget = null
+                    }) { Text(stringResource(MR.strings.action_delete)) }
+                },
+            )
+        }
     }
+}
+
+    /** Draws a third-party content source settings page. */
+@Composable
+private fun OrderRow(
+    title: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("↑") }
+        TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("↓") }
+    }
+}
+
+    /** Draws a third-party content source settings page. */
+@Composable
+private fun SourceInstanceRow(
+    config: ThirdPartySourceConfig,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(config.name, style = MaterialTheme.typography.titleSmall)
+                Text(config.baseUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            Switch(config.enabled, onEnabledChange)
+        }
+        Row {
+            TextButton(onClick = onMoveUp, enabled = canMoveUp) { Text("↑") }
+            TextButton(onClick = onMoveDown, enabled = canMoveDown) { Text("↓") }
+            TextButton(onClick = onEdit) { Text(stringResource(MR.strings.action_edit)) }
+            TextButton(onClick = onDelete) { Text(stringResource(MR.strings.action_delete)) }
+        }
+    }
+}
+
+    /** Draws a third-party content source settings page. */
+@Composable
+private fun SourceEditorDialog(
+    name: String,
+    onNameChange: (String) -> Unit,
+    baseUrl: String,
+    onBaseUrlChange: (String) -> Unit,
+    username: String,
+    onUsernameChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    timeout: String,
+    onTimeoutChange: (String) -> Unit,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onTest: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(MR.strings.xyoye_webdav_source)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, onNameChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_source_name)) })
+                OutlinedTextField(baseUrl, onBaseUrlChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_webdav_url)) })
+                OutlinedTextField(username, onUsernameChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_username)) })
+                OutlinedTextField(
+                    password,
+                    onPasswordChange,
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(MR.strings.xyoye_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(timeout, onTimeoutChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_timeout_seconds)) })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(MR.strings.xyoye_enabled), Modifier.weight(1f))
+                    Switch(enabled, onEnabledChange)
+                }
+                Button(onClick = onTest) { Text(stringResource(MR.strings.xyoye_test_connection)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) } },
+        confirmButton = { TextButton(onClick = onSave) { Text(stringResource(MR.strings.action_save)) } },
+    )
+}
+
+    /** Draws a third-party content source settings page. */
+@Composable
+private fun sourceKindName(kind: ContentSourceKind): String {
+    return stringResource(
+        when (kind) {
+            ContentSourceKind.LOCAL -> MR.strings.xyoye_source_local
+            ContentSourceKind.THIRD_PARTY -> MR.strings.xyoye_source_third_party
+            ContentSourceKind.CACHE -> MR.strings.xyoye_source_cache
+            ContentSourceKind.PLUGIN -> MR.strings.xyoye_source_plugin
+        },
+    )
 }

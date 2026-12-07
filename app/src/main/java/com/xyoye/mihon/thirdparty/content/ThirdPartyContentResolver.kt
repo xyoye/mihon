@@ -30,6 +30,13 @@ class ThirdPartyContentResolver(
     private val webDavClient: WebDavClient,
 ) {
     /**
+     * Get a regularised global source order.
+     *
+     * @return A global source order snapshot.
+     */
+    fun getSourceOrder(): List<ContentSourceKind> = preferences.settings.get().normalized().sourceOrder
+
+    /**
      * Finds the first available remote chapter in an instance order.
      *
      * @param manga Manga information.
