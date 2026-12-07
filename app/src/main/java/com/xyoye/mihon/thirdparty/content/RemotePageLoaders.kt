@@ -64,6 +64,7 @@ private class RemoteArchivePageLoader(
     private val descriptor: ParcelFileDescriptor
     private val reader: ArchiveReader
     private val rangeCache: RemoteRangeBlockCache
+
     // Measure the chapter initial-open budget from remote loader creation; the reader handles timeout fallback to the next source.
     private val deadlineNanos = System.nanoTime() + chapter.source.timeoutSeconds * 1_000_000_000L
 
@@ -116,7 +117,6 @@ private class RemoteArchivePageLoader(
         descriptor.close()
         callbackThread.quitSafely()
     }
-
 }
 
 /**

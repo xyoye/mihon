@@ -1,8 +1,9 @@
 package com.xyoye.mihon.thirdparty.webdav
 
-import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * @author xyoye1997@outlook.com
@@ -18,30 +19,33 @@ object WebDavXmlParser {
      * @return Normalized Resource List.
      */
     fun parseResources(xml: String): List<WebDavResource> {
-        val parser = Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(StringReader(xml))
+        // Android's own DOM does not support a uniform DTD disablement, pre-interception to avoid infusion by an external entity.
+        require(!xml.contains("<!DOCTYPE", ignoreCase = true)) {
+            "WebDAV XML responses must not contain a DOCTYPE"
         }
-        val resources = mutableListOf<WebDavResource>()
-        var current: MutableResource? = null
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                when (parser.name.lowercase()) {
-                    "response" -> current = MutableResource()
-                    "href" -> current?.href = parser.nextText().trim()
-                    "displayname" -> current?.displayName = parser.nextText().trim()
-                    "getcontentlength" -> current?.contentLength = parser.nextText().trim().toLongOrNull()
-                    "getetag" -> current?.etag = parser.nextText().trim().ifEmpty { null }
-                    "collection" -> current?.isDirectory = true
-                }
-            } else if (event == XmlPullParser.END_TAG && parser.name.equals("response", ignoreCase = true)) {
-                current?.toResource()?.let(resources::add)
-                current = null
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+        }
+        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+        val responses = document.getElementsByTagNameNS("*", "response")
+        return buildList {
+            for (index in 0 until responses.length) {
+                val response = responses.item(index) as? Element ?: continue
+                MutableResource(
+                    href = response.textOf("href"),
+                    displayName = response.textOf("displayname"),
+                    isDirectory = response.getElementsByTagNameNS("*", "collection").length > 0,
+                    contentLength = response.textOf("getcontentlength").toLongOrNull(),
+                    etag = response.textOf("getetag").ifEmpty { null },
+                ).toResource()?.let(::add)
             }
-            event = parser.next()
         }
-        return resources
+    }
+
+    /** Returns the first text content in the current element that specifies the local name. */
+    private fun Element.textOf(localName: String): String {
+        return getElementsByTagNameNS("*", localName).item(0)?.textContent?.trim().orEmpty()
     }
 
     /**

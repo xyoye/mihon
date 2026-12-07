@@ -211,7 +211,10 @@ class WebDavClient(
      * @param request Built request.
          * @return Complete HTTP URL.
      */
-    private suspend fun execute(config: ThirdPartySourceConfig, request: Request): Response = withContext(Dispatchers.IO) {
+    private suspend fun execute(
+        config: ThirdPartySourceConfig,
+        request: Request,
+    ): Response = withContext(Dispatchers.IO) {
         try {
             baseClient.newBuilder()
                 .connectTimeout(config.timeoutSeconds.seconds)

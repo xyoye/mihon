@@ -4,6 +4,7 @@ import android.content.Context
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.model.SourceFailureReason
+import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -60,7 +61,9 @@ class ChapterSourceDiagnoser(
             sourceKind = ContentSourceKind.LOCAL,
             sourceName = "Local",
             available = localAvailable,
-            format = localFile?.let { if (it.isFile) com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat.CBZ else com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat.IMAGE_DIRECTORY },
+            format = localFile?.let {
+                if (it.isFile) ThirdPartyContentFormat.CBZ else ThirdPartyContentFormat.IMAGE_DIRECTORY
+            },
             size = localFile?.takeIf { it.isFile }?.length(),
             failureReason = when {
                 localFile == null -> SourceFailureReason.NOT_FOUND
@@ -78,7 +81,13 @@ class ChapterSourceDiagnoser(
             sourceName = "Cache",
             available = cacheAvailable,
             failureReason = SourceFailureReason.NOT_FOUND.takeIf { !cacheAvailable },
-            detail = if (cachedPages.isEmpty()) null else "${cachedPages.count { it.imageUrl?.let(chapterCache::isImageInCache) == true }}/${cachedPages.size}",
+            detail = if (cachedPages.isEmpty()) {
+                null
+            } else {
+                "${cachedPages.count {
+                    it.imageUrl?.let(chapterCache::isImageInCache) == true
+                }}/${cachedPages.size}"
+            },
         )
         val pluginAvailable = source is HttpSource
         val plugin = ChapterSourceDiagnostic(

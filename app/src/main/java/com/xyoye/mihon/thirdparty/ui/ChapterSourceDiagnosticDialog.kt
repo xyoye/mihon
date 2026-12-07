@@ -77,7 +77,9 @@ private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit
             TextButton(onClick = onOpenOnce) {
                 Text(stringResource(MR.strings.xyoye_open_once))
             }
-        } else if (!item.available && item.sourceKind == ContentSourceKind.THIRD_PARTY && item.failureReason?.name == "NOT_FOUND") {
+        } else if (!item.available && item.sourceKind == ContentSourceKind.THIRD_PARTY &&
+            item.failureReason?.name == "NOT_FOUND"
+        ) {
             TextButton(onClick = onSync) {
                 Text(stringResource(MR.strings.xyoye_sync_to_source))
             }

@@ -132,9 +132,10 @@ class ChapterLoader(
             }
             ContentSourceKind.THIRD_PARTY -> {
                 val sourceId = checkNotNull(thirdPartySourceId)
-                val remote = checkNotNull(thirdPartyContentResolver.findBySourceId(sourceId, manga, dbChapter, source)) {
-                    "Requested third-party chapter is unavailable"
-                }
+                val remote =
+                    checkNotNull(thirdPartyContentResolver.findBySourceId(sourceId, manga, dbChapter, source)) {
+                        "Requested third-party chapter is unavailable"
+                    }
                 chapter.contentSourceLabel = remote.source.name
                 return Triple(
                     RemotePageLoaderFactory.create(context, remote, webDavClient),
@@ -147,7 +148,13 @@ class ChapterLoader(
                     check(isChapterFullyCached(chapter)) { "Requested cached chapter is unavailable" }
                 }
                 chapter.contentSourceLabel = context.stringResource(
-                    if (sourceOverride == ContentSourceKind.CACHE) MR.strings.xyoye_source_cache else MR.strings.xyoye_source_plugin,
+                    if (sourceOverride ==
+                        ContentSourceKind.CACHE
+                    ) {
+                        MR.strings.xyoye_source_cache
+                    } else {
+                        MR.strings.xyoye_source_plugin
+                    },
                 )
                 return Triple(getNativePageLoader(chapter), sourceOverride, null)
             }

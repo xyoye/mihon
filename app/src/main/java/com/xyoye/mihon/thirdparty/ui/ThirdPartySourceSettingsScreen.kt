@@ -34,11 +34,11 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
-import tachiyomi.core.common.i18n.stringResource as contextStringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.UUID
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 /**
  * @author xyoye1997@outlook.com
@@ -72,7 +72,10 @@ object ThirdPartySourceSettingsScreen : Screen() {
         var enabled by remember { mutableStateOf(true) }
 
         /** Persists the current instance list and source order. */
-        fun persist(newInstances: List<ThirdPartySourceConfig> = instances, newOrder: List<ContentSourceKind> = sourceOrder) {
+        fun persist(
+            newInstances: List<ThirdPartySourceConfig> = instances,
+            newOrder: List<ContentSourceKind> = sourceOrder,
+        ) {
             instances = newInstances
             sourceOrder = newOrder
             preferences.settings.set(preferences.settings.get().copy(instances = newInstances, sourceOrder = newOrder))
@@ -143,10 +146,18 @@ object ThirdPartySourceSettingsScreen : Screen() {
                             canMoveUp = index > 0,
                             canMoveDown = index < sourceOrder.lastIndex,
                             onMoveUp = {
-                                persist(newOrder = sourceOrder.toMutableList().apply { add(index - 1, removeAt(index)) })
+                                persist(
+                                    newOrder = sourceOrder.toMutableList().apply {
+                                        add(index - 1, removeAt(index))
+                                    },
+                                )
                             },
                             onMoveDown = {
-                                persist(newOrder = sourceOrder.toMutableList().apply { add(index + 1, removeAt(index)) })
+                                persist(
+                                    newOrder = sourceOrder.toMutableList().apply {
+                                        add(index + 1, removeAt(index))
+                                    },
+                                )
                             },
                         )
                     }
@@ -171,15 +182,33 @@ object ThirdPartySourceSettingsScreen : Screen() {
                             canMoveUp = index > 0,
                             canMoveDown = index < instances.lastIndex,
                             onEnabledChange = { value ->
-                                persist(newInstances = instances.map { if (it.id == config.id) it.copy(enabled = value) else it })
+                                persist(
+                                    newInstances = instances.map {
+                                        if (it.id ==
+                                            config.id
+                                        ) {
+                                            it.copy(enabled = value)
+                                        } else {
+                                            it
+                                        }
+                                    },
+                                )
                             },
                             onEdit = { showEditor(config) },
                             onDelete = { deleteTarget = config },
                             onMoveUp = {
-                                persist(newInstances = instances.toMutableList().apply { add(index - 1, removeAt(index)) })
+                                persist(
+                                    newInstances = instances.toMutableList().apply {
+                                        add(index - 1, removeAt(index))
+                                    },
+                                )
                             },
                             onMoveDown = {
-                                persist(newInstances = instances.toMutableList().apply { add(index + 1, removeAt(index)) })
+                                persist(
+                                    newInstances = instances.toMutableList().apply {
+                                        add(index + 1, removeAt(index))
+                                    },
+                                )
                             },
                         )
                     }
@@ -206,7 +235,15 @@ object ThirdPartySourceSettingsScreen : Screen() {
                     val saved = saveEditor()
                     Toast.makeText(
                         context,
-                        context.contextStringResource(if (saved != null) MR.strings.xyoye_saved else MR.strings.xyoye_invalid_config),
+                        context.contextStringResource(
+                            if (saved !=
+                                null
+                            ) {
+                                MR.strings.xyoye_saved
+                            } else {
+                                MR.strings.xyoye_invalid_config
+                            },
+                        ),
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
@@ -219,7 +256,9 @@ object ThirdPartySourceSettingsScreen : Screen() {
                         } else {
                             context.contextStringResource(
                                 MR.strings.xyoye_connection_failed_detail,
-                                generateSequence(result.exceptionOrNull()) { it.cause }.lastOrNull()?.javaClass?.simpleName.orEmpty(),
+                                generateSequence(result.exceptionOrNull()) {
+                                    it.cause
+                                }.lastOrNull()?.javaClass?.simpleName.orEmpty(),
                             )
                         }
                         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -317,9 +356,15 @@ private fun SourceEditorDialog(
         title = { Text(stringResource(MR.strings.xyoye_webdav_source)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, onNameChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_source_name)) })
-                OutlinedTextField(baseUrl, onBaseUrlChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_webdav_url)) })
-                OutlinedTextField(username, onUsernameChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_username)) })
+                OutlinedTextField(name, onNameChange, Modifier.fillMaxWidth(), label = {
+                    Text(stringResource(MR.strings.xyoye_source_name))
+                })
+                OutlinedTextField(baseUrl, onBaseUrlChange, Modifier.fillMaxWidth(), label = {
+                    Text(stringResource(MR.strings.xyoye_webdav_url))
+                })
+                OutlinedTextField(username, onUsernameChange, Modifier.fillMaxWidth(), label = {
+                    Text(stringResource(MR.strings.xyoye_username))
+                })
                 OutlinedTextField(
                     password,
                     onPasswordChange,
@@ -327,7 +372,9 @@ private fun SourceEditorDialog(
                     label = { Text(stringResource(MR.strings.xyoye_password)) },
                     visualTransformation = PasswordVisualTransformation(),
                 )
-                OutlinedTextField(timeout, onTimeoutChange, Modifier.fillMaxWidth(), label = { Text(stringResource(MR.strings.xyoye_timeout_seconds)) })
+                OutlinedTextField(timeout, onTimeoutChange, Modifier.fillMaxWidth(), label = {
+                    Text(stringResource(MR.strings.xyoye_timeout_seconds))
+                })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(MR.strings.xyoye_enabled), Modifier.weight(1f))
                     Switch(enabled, onEnabledChange)

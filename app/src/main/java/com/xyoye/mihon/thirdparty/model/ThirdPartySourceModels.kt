@@ -71,7 +71,14 @@ data class ThirdPartySourceSettings(
         }
         val normalizedInstances = instances
             .distinctBy(ThirdPartySourceConfig::id)
-            .map { it.copy(timeoutSeconds = it.timeoutSeconds.coerceIn(ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS, ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS)) }
+            .map {
+                it.copy(
+                    timeoutSeconds = it.timeoutSeconds.coerceIn(
+                        ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS,
+                        ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS,
+                    ),
+                )
+            }
         return copy(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             sourceOrder = normalizedOrder,

@@ -87,7 +87,10 @@ class WebDavChapterSyncer(
     }
 
     /** Creates collections one level at a time for servers that cannot create multiple path levels at once. */
-    private suspend fun ensureCollections(config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig, path: List<String>) {
+    private suspend fun ensureCollections(
+        config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig,
+        path: List<String>,
+    ) {
         path.indices.forEach { index -> webDavClient.makeCollection(config, path.take(index + 1)) }
     }
 
@@ -137,9 +140,10 @@ class WebDavChapterSyncer(
             pages.forEachIndexed { index, page ->
                 if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
                 source.getImage(page).use { response ->
-                    val extension = response.body.contentType()?.subtype?.substringBefore('+')?.takeIf { it.isNotBlank() }
-                        ?: page.imageUrl?.substringAfterLast('.', "jpg")?.substringBefore('?')
-                        ?: "jpg"
+                    val extension =
+                        response.body.contentType()?.subtype?.substringBefore('+')?.takeIf { it.isNotBlank() }
+                            ?: page.imageUrl?.substringAfterLast('.', "jpg")?.substringBefore('?')
+                            ?: "jpg"
                     val fileName = "%03d.%s".format(Locale.ENGLISH, index + 1, extension)
                     zip.putNextEntry(ZipEntry(fileName))
                     response.body.byteStream().use { it.copyTo(zip) }

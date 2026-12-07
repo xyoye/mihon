@@ -46,6 +46,7 @@ import androidx.lifecycle.lifecycleScope
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
@@ -102,7 +103,6 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.ByteArrayOutputStream
-import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import kotlin.time.Duration.Companion.seconds
 
 class ReaderActivity : BaseActivity() {

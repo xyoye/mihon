@@ -1,11 +1,11 @@
 package com.xyoye.mihon.thirdparty.content
 
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
-import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
-import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.model.SourceFailureReason
+import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
+import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import com.xyoye.mihon.thirdparty.webdav.WebDavException
 import com.xyoye.mihon.thirdparty.webdav.WebDavResource

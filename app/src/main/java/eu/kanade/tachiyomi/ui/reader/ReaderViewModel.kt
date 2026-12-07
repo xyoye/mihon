@@ -9,6 +9,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
+import com.xyoye.mihon.thirdparty.model.ContentSourceKind
+import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -88,9 +91,6 @@ import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
-import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
-import com.xyoye.mihon.thirdparty.model.ContentSourceKind
-import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga

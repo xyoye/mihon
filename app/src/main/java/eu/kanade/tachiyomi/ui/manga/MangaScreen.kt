@@ -21,6 +21,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.thirdparty.content.ChapterSyncResult
+import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
+import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
@@ -53,22 +56,19 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
-import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
-import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
-import com.xyoye.mihon.thirdparty.content.ChapterSyncResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
-import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.core.common.i18n.stringResource as contextStringResource
-import tachiyomi.i18n.MR
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 class MangaScreen(
     private val mangaId: Long,
