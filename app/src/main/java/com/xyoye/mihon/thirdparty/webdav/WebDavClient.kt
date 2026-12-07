@@ -1,0 +1,230 @@
+package com.xyoye.mihon.thirdparty.webdav
+
+import com.xyoye.mihon.thirdparty.config.ThirdPartyCredentialStore
+import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Credentials
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.io.InterruptedIOException
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/07
+ * @desc Provides WebDAV metadata queries, ranged reads, streaming transfers, and atomic publication.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class WebDavClient(
+    networkHelper: NetworkHelper,
+    private val credentialStore: ThirdPartyCredentialStore,
+) {
+    // Apply instance timeouts on a dedicated client so plugin sources keep their shared network behavior.
+    private val baseClient = networkHelper.client
+
+    /**
+     * Checks the WebDAV root directory and base publishing capability.
+     *
+     * @param config Instance configuration.
+     * @return Server capability result.
+     */
+    suspend fun testConnection(config: ThirdPartySourceConfig): WebDavCapabilities {
+        val resources = propFind(config, emptyList(), depth = 0)
+        val root = resources.firstOrNull()
+        val options = execute(config, request(config, emptyList()).method("OPTIONS", EMPTY_BODY).build())
+        options.use { response ->
+            val allow = response.header("Allow").orEmpty().uppercase()
+            val dav = response.header("DAV").orEmpty()
+            return WebDavCapabilities(
+                propFind = true,
+                // Range support must be verified against a file and cannot be inferred from a directory response.
+                range = null,
+                move = "MOVE" in allow || dav.isNotBlank(),
+                etag = root?.etag != null,
+                unicodePath = true,
+                serverDescription = response.header("Server"),
+            )
+        }
+    }
+
+    /**
+     * Queries properties for a directory or resource.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param depth Query depth; only 0 or 1 is allowed.
+     * @return WebDAV resources.
+     */
+    suspend fun propFind(config: ThirdPartySourceConfig, pathSegments: List<String>, depth: Int): List<WebDavResource> {
+        require(depth == 0 || depth == 1)
+        val body = PROPFIND_BODY.toRequestBody(XML_MEDIA_TYPE)
+        val request = request(config, pathSegments)
+            .header("Depth", depth.toString())
+            .method("PROPFIND", body)
+            .build()
+        return execute(config, request).use { response ->
+            requireSuccessful(response, setOf(207))
+            WebDavXmlParser.parseResources(response.body.string())
+        }
+    }
+
+    /**
+     * Reads a byte range from a remote file.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param response HTTP response.
+     * @param onResult Final stream-state callback.
+     * @return Response bytes.
+     */
+    suspend fun readRange(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        startInclusive: Long,
+        endInclusive: Long,
+    ): ByteArray {
+        require(startInclusive >= 0 && endInclusive >= startInclusive)
+        val request = request(config, pathSegments)
+            .header("Range", "bytes=$startInclusive-$endInclusive")
+            .get()
+            .build()
+        return execute(config, request).use { response ->
+            if (response.code != 206) throw WebDavException.Protocol("WebDAV server does not support byte ranges")
+            response.body.bytes()
+        }
+    }
+
+    /**
+     * Uploads content to a specified remote path.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param body Upload request body.
+     * @param overwrite Whether an existing file may be overwritten.
+     * @return ETag returned by the server.
+     */
+    suspend fun put(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        body: RequestBody,
+        overwrite: Boolean = false,
+    ): String? {
+        val builder = request(config, pathSegments).put(body)
+        if (!overwrite) builder.header("If-None-Match", "*")
+        return execute(config, builder.build()).use { response ->
+            requireSuccessful(response, setOf(200, 201, 204))
+            response.header("ETag")
+        }
+    }
+
+    /**
+     * Atomically moves a temporary resource to its final path.
+     *
+     * @param config Instance configuration.
+     * @param sourcePath Temporary path segments.
+     * @param destinationPath Final path segments.
+     * @param overwrite Whether an existing destination may be overwritten.
+     */
+    suspend fun move(
+        config: ThirdPartySourceConfig,
+        sourcePath: List<String>,
+        destinationPath: List<String>,
+        overwrite: Boolean = false,
+    ) {
+        val destination = buildUrl(config.baseUrl, destinationPath)
+        val request = request(config, sourcePath)
+            .header("Destination", destination.toString())
+            .header("Overwrite", if (overwrite) "T" else "F")
+            .method("MOVE", EMPTY_BODY)
+            .build()
+        execute(config, request).use { response -> requireSuccessful(response, setOf(201, 204)) }
+    }
+
+    /**
+     * Creates an authenticated request builder.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @return Request builder.
+     */
+    private fun request(config: ThirdPartySourceConfig, pathSegments: List<String>): Request.Builder {
+        val builder = Request.Builder().url(buildUrl(config.baseUrl, pathSegments))
+        credentialStore.getPassword(config.id)?.let { password ->
+            builder.header("Authorization", Credentials.basic(config.username, password))
+        }
+        return builder
+    }
+
+    /**
+     * Executes a request, consumes and closes its response on the IO dispatcher, and maps network failures consistently.
+     *
+     * @param config Instance configuration.
+     * @param request Built request.
+         * @return Complete HTTP URL.
+     */
+    private suspend fun execute(config: ThirdPartySourceConfig, request: Request): Response = withContext(Dispatchers.IO) {
+        try {
+            baseClient.newBuilder()
+                .connectTimeout(config.timeoutSeconds.seconds)
+                .readTimeout(config.timeoutSeconds.seconds)
+                .callTimeout(config.timeoutSeconds.seconds)
+                .build()
+                .newCall(request)
+                .execute()
+        } catch (error: InterruptedIOException) {
+            throw WebDavException.Timeout(error)
+        } catch (error: IOException) {
+            throw WebDavException.Network(error)
+        }
+    }
+
+    /**
+     * Validates response status and maps failures to stable error types.
+     *
+     * @param response HTTP response.
+     * @param acceptedCodes Accepted status codes for this operation.
+     */
+    private fun requireSuccessful(response: Response, acceptedCodes: Set<Int>) {
+        if (response.code in acceptedCodes) return
+        when (response.code) {
+            401, 403 -> throw WebDavException.Authentication()
+            404 -> throw WebDavException.NotFound()
+            in 500..599 -> throw WebDavException.Server(response.code)
+            else -> throw WebDavException.Protocol("Unexpected WebDAV status ${response.code}")
+        }
+    }
+
+    companion object {
+        private val XML_MEDIA_TYPE = "application/xml; charset=utf-8".toMediaType()
+        private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
+        private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8" ?>
+            <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop></d:propfind>
+        """
+
+        /**
+         * Safely joins a WebDAV root URL with individually encoded relative path segments.
+         *
+         * @param baseUrl WebDAV root URL.
+         * @param pathSegments Relative path segments.
+         * @return Complete HTTP URL.
+         */
+        fun buildUrl(baseUrl: String, pathSegments: List<String>): HttpUrl {
+            val normalizedBase = if (baseUrl.endsWith('/')) baseUrl else "$baseUrl/"
+            return normalizedBase.toHttpUrl().newBuilder().apply {
+                pathSegments.forEach(::addPathSegment)
+            }.build()
+        }
+    }
+}
