@@ -12,8 +12,6 @@ data class ThirdPartyMangaScanSnapshot(
     val hasEnabledSources: Boolean = false,
     // Chapter IDs matched by any enabled instance.
     val matchedChapterIds: Set<Long> = emptySet(),
-    // Whether cached scans for all enabled instances of the current manga remain within the automatic-scan validity period.
-    val isFresh: Boolean = false,
     // Number of third-party instances that failed during this scan; zero for a cached snapshot.
     val failedSourceCount: Int = 0,
 )

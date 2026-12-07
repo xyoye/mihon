@@ -2,11 +2,12 @@ package com.xyoye.mihon.thirdparty.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -18,13 +19,20 @@ import androidx.compose.material3.TooltipDefaults.rememberTooltipPositionProvide
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import eu.kanade.presentation.components.DropdownMenu
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Cloud
@@ -32,6 +40,7 @@ import mihon.icons.materialsymbols.rounded.Error
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 /**
  * Displays a chapter's third-party source state and opens its third-party actions.
@@ -40,6 +49,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * @param matched Whether the chapter exists in any enabled third-party source.
  * @param enabled Whether user interaction is enabled.
  * @param onClick Refresh or cancellation action.
+ * @param onDiagnoseClick Opens chapter-source diagnostics.
  * @param modifier Layout modifier.
  */
 @Composable
@@ -47,8 +57,11 @@ fun ThirdPartyChapterCloudIcon(
     matched: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    onDiagnoseClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var isMenuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val description = stringResource(
         if (matched) {
             MR.strings.xyoye_third_party_chapter_available
@@ -56,14 +69,20 @@ fun ThirdPartyChapterCloudIcon(
             MR.strings.xyoye_open_from_third_party_sources
         },
     )
+    val diagnoseDescription = stringResource(MR.strings.xyoye_diagnose)
     Box(
         modifier = modifier
             .size(IconButtonTokens.StateLayerSize)
-            .clickable(
+            .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
                 indication = ripple(),
                 interactionSource = null,
+                onLongClickLabel = diagnoseDescription,
+                onLongClick = {
+                    isMenuExpanded = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {
@@ -77,7 +96,17 @@ fun ThirdPartyChapterCloudIcon(
             } else {
                 ThirdPartySourceRefreshState.NOT_REFRESHED
             },
+            modifier = if (matched) Modifier else Modifier.secondaryItemAlpha(),
         )
+        DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(diagnoseDescription) },
+                onClick = {
+                    isMenuExpanded = false
+                    onDiagnoseClick()
+                },
+            )
+        }
     }
 }
 

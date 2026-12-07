@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -199,6 +200,9 @@ class MangaViewModel(
 
     // Automatic and toolbar manual scans share a task to avoid listing the same manga's remote directory twice.
     private var thirdPartyScanJob: Job? = null
+
+    // Record stable pre-scan state and restore it synchronously on cancellation to avoid races from repeated taps.
+    private var thirdPartySourceRefreshStateBeforeScan = ThirdPartySourceRefreshState.NOT_REFRESHED
 
     private val downloadStates = MutableStateFlow(emptyMap<Long, Download.State>())
 
@@ -367,19 +371,23 @@ class MangaViewModel(
     }
 
     /**
-     * Reads local match cache and scans third-party directories for the current manga when the cache expires.
-     *
-     * @param prioritize Whether to put a single chapter task at the head of the team.
+     * Reads local match cache and scans third-party directories for the current manga.
      */
-    fun refreshThirdPartySources(force: Boolean = false) {
+    fun refreshThirdPartySources() {
         if (thirdPartyScanJob?.isActive == true) return
-        val job = viewModelScope.launch {
-            refreshThirdPartySourcesNow(force)
+        thirdPartySourceRefreshStateBeforeScan = thirdPartySourceRefreshState.value
+        thirdPartySourceRefreshState.value = ThirdPartySourceRefreshState.REFRESHING
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            refreshThirdPartySourcesNow()
         }
         thirdPartyScanJob = job
         job.invokeOnCompletion {
-            if (thirdPartyScanJob === job) thirdPartyScanJob = null
+            // Completion of an old task must not overwrite state from a newly started task.
+            if (thirdPartyScanJob === job) {
+                thirdPartyScanJob = null
+            }
         }
+        job.start()
     }
 
     /**
@@ -388,42 +396,50 @@ class MangaViewModel(
     fun toggleThirdPartySourceRefresh() {
         val activeJob = thirdPartyScanJob
         if (activeJob?.isActive == true) {
-            activeJob.cancel()
+            cancelThirdPartySourceRefresh()
             return
         }
-        refreshThirdPartySources(force = true)
+        refreshThirdPartySources()
+    }
+
+    /**
+     * Cancels the current third-party source scan; screen exit and toolbar cancellation share this entry point.
+     */
+    fun cancelThirdPartySourceRefresh() {
+        val job = thirdPartyScanJob ?: return
+        job.cancel()
+        // A new scan may start immediately after synchronous cleanup; completion from the old task is ignored by identity mismatch.
+        if (thirdPartyScanJob === job) {
+            thirdPartyScanJob = null
+            thirdPartySourceRefreshState.value = thirdPartySourceRefreshStateBeforeScan
+        }
     }
 
     /** Refreshes third-party scan state from the latest database chapter list. */
-    private suspend fun refreshThirdPartySourcesNow(force: Boolean) {
-        val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true).first()
-        val source = sourceManager.getOrStub(manga.source)
-        val cached = withContext(Dispatchers.IO) {
-            thirdPartyMangaScanner.getCachedSnapshot(manga, chapters, source)
-        }
-        thirdPartyScanSnapshot.value = cached
-        if (force || !cached.isFresh) {
-            val previousState = thirdPartySourceRefreshState.value
-            thirdPartySourceRefreshState.value = ThirdPartySourceRefreshState.REFRESHING
-            try {
-                val snapshot = withContext(Dispatchers.IO) {
-                    thirdPartyMangaScanner.scan(manga, chapters, source)
-                }
-                thirdPartyScanSnapshot.value = snapshot
-                thirdPartySourceRefreshState.value = if (snapshot.failedSourceCount > 0) {
-                    ThirdPartySourceRefreshState.FAILED
-                } else {
-                    ThirdPartySourceRefreshState.COMPLETE
-                }
-            } catch (error: CancellationException) {
-                // User cancellation is not a failure; restore pre-refresh state and continue propagating coroutine cancellation.
-                thirdPartySourceRefreshState.value = previousState
-                throw error
-            } catch (error: Exception) {
-                // Preparation or aggregation failures outside the scanner must also be reported clearly in the toolbar.
-                thirdPartySourceRefreshState.value = ThirdPartySourceRefreshState.FAILED
-                logcat(LogPriority.ERROR, error) { "Failed to refresh third-party sources" }
+    private suspend fun refreshThirdPartySourcesNow() {
+        try {
+            val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true).first()
+            val source = sourceManager.getOrStub(manga.source)
+            val cached = withContext(Dispatchers.IO) {
+                thirdPartyMangaScanner.getCachedSnapshot(manga, chapters, source)
             }
+            thirdPartyScanSnapshot.value = cached
+            val snapshot = withContext(Dispatchers.IO) {
+                thirdPartyMangaScanner.scan(manga, chapters, source)
+            }
+            thirdPartyScanSnapshot.value = snapshot
+            thirdPartySourceRefreshState.value = if (snapshot.failedSourceCount > 0) {
+                ThirdPartySourceRefreshState.FAILED
+            } else {
+                ThirdPartySourceRefreshState.COMPLETE
+            }
+        } catch (error: CancellationException) {
+            // User cancellation or screen exit is not a failure; the cancellation entry point already restored the stable pre-scan state.
+            throw error
+        } catch (error: Exception) {
+            // Preparation or aggregation failures outside the scanner must also be reported clearly in the toolbar.
+            thirdPartySourceRefreshState.value = ThirdPartySourceRefreshState.FAILED
+            logcat(LogPriority.ERROR, error) { "Failed to refresh third-party sources" }
         }
     }
 

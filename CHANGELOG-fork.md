@@ -9,10 +9,10 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Add an extensible third-party content source framework with initial WebDAV support.
 - Support a configurable chapter source order of local, third-party instances, cache, and plugin, including ordering multiple third-party instances.
 - Support remote CBZ and image-directory reading from WebDAV; remote CBZ uses chunked HTTP Range reads with an initial-open budget.
-- Add source diagnostics to single-chapter selection, covering local, third-party, cache, and plugin status with a temporary reader source override.
+- Provide source diagnostics from the chapter cloud button long press, covering local, third-party, cache, and plugin status with a temporary reader source override.
 - Support generating CBZ files from local downloads or plugin chapters and synchronizing them to WebDAV; same-name content is skipped by default and publication uses staging plus an atomic move.
 - Show the content source used by the current reader session in the chapter subtitle.
-- Scan third-party sources from manga details with a 60-second validity period and cache chapter matches; the toolbar cloud reports refreshing, failed, and complete states with cancellation, while chapter rows show match state and can open from third-party sources only.
+- Scan third-party sources whenever manga details opens and cache chapter matches, cancelling on exit; the toolbar cloud reports refreshing, failed, and complete states with cancellation, while chapter rows show match state and can open from third-party sources only.
 
 ### Added and improved
 

@@ -65,6 +65,7 @@ fun MangaChapterListItem(
     thirdPartySourceMatched: Boolean?,
     thirdPartySourceEnabled: Boolean,
     onThirdPartySourceClick: () -> Unit,
+    onThirdPartySourceDiagnoseClick: () -> Unit,
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -180,6 +181,7 @@ fun MangaChapterListItem(
                     matched = thirdPartySourceMatched,
                     enabled = thirdPartySourceEnabled,
                     onClick = onThirdPartySourceClick,
+                    onDiagnoseClick = onThirdPartySourceDiagnoseClick,
                 )
             }
             ChapterDownloadIndicator(

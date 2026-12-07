@@ -16,7 +16,7 @@ The first phase adds an extensible third-party content source framework to Mihon
 - Each instance supports enable/disable, connection testing, timeout, and ordering.
 - The initial global order is local, third-party instances, cache, and plugin.
 - Long-pressing the chapter cloud button opens the diagnostic menu; chapter selection mode does not expose diagnostics.
-- Long-press the chapter cloud button to open diagnostics; remove diagnostics from the chapter-selection action bar.
+- Diagnostics show the complete source chain grouped into native, third-party, and fallback sources.
 - Available sources provide `Open once`; this choice is not persisted as a chapter override.
 - Diagnostics handle one-chapter inspection and `Open once`; formal synchronization uses the multi-selection action bar.
 - Allow `Open once` for available sources and `Sync here` for missing third-party sources.
@@ -99,6 +99,7 @@ Acceptance: configure, test, reorder, leave, and restore the configuration on a 
 - Without an index hit, probe only expected paths for the current library manga rather than scanning the whole remote root.
 - Test Unicode, special characters, plugin migration aliases, and historical names.
 - On each manga-detail entry, show local scan cache first, then refresh every enabled third-party instance; cancel the scan when
+  leaving the page.
 - List each manga directory once per instance and match chapter candidates in bulk; pull-to-refresh ignores the cache TTL.
 - Match CBZ files only when their size is greater than zero; match image folders by directory existence.
 
@@ -116,12 +117,13 @@ Acceptance: open chapter 47 of *Shizui* from test WebDAV and show the WebDAV ins
 
 ### Phase 6: Diagnostics and reader interaction
 
-- Add the Third-Party Content Sources entry.
+- Long-press the chapter cloud button to open diagnostics; remove diagnostics from the chapter-selection action bar.
 - Show progress, existence, format, size, and failure reasons along the source chain.
 - Allow `Open once` for available sources and `Sync here` for missing third-party sources.
 - Show the actual source label before the chapter name and update it after fallback.
 - Provide states for loading, timeout, authentication failure, corrupt content, and total source failure.
 - Place the cloud icon to the left of the download icon; hide it without configured third-party sources and match the download
+  icon opacity when no remote chapter is found.
 - Cloud-button opening tries third-party instances in order and never falls back to local, cache, or plugin sources.
 
 Acceptance: verify remote opening, plugin opening, and failure fallback for chapter 47 on a device.
@@ -173,6 +175,7 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | Manga-detail pull-to-refresh | Runs only native manga and chapter refresh and does not wait for source scan |
 | Remote CBZ size is zero | Shows the ordinary cloud icon and is not marked synchronized |
 | Chapter cloud button | Opens only third-party sources in order |
+| Long-press chapter cloud button | Opens diagnostics for the full source chain |
 | App restart | Configuration, ordering, and non-sensitive state restore correctly |
 
 ## Commit plan

@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -223,7 +224,7 @@ class WebDavClient(
                 .callTimeout(config.timeoutSeconds.seconds)
                 .build()
                 .newCall(request)
-                .execute()
+                .await()
                 .use(consume)
         } catch (error: InterruptedIOException) {
             throw WebDavException.Timeout(error)

@@ -46,7 +46,7 @@ class ThirdPartyMangaScanner(
     ): ThirdPartyMangaScanSnapshot {
         val context = createContext(manga, source)
         val entries = cacheStore.getEntries(context.cacheKeys)
-        return createSnapshot(context, chapters, entries, System.currentTimeMillis())
+        return createSnapshot(context, chapters, entries)
     }
 
     /**
@@ -64,7 +64,7 @@ class ThirdPartyMangaScanner(
     ): ThirdPartyMangaScanSnapshot = supervisorScope {
         val context = createContext(manga, source)
         if (context.instances.isEmpty()) {
-            return@supervisorScope ThirdPartyMangaScanSnapshot(isFresh = true)
+            return@supervisorScope ThirdPartyMangaScanSnapshot()
         }
 
         val oldEntries = cacheStore.getEntries(context.cacheKeys)
@@ -83,7 +83,6 @@ class ThirdPartyMangaScanner(
             context = context,
             chapters = chapters,
             entries = mergedEntries,
-            nowMillis = scannedAtMillis,
             failedSourceCount = results.count(Result<ThirdPartyMangaScanCacheEntry>::isFailure),
         )
     }
@@ -132,24 +131,17 @@ class ThirdPartyMangaScanner(
         context: ScanContext,
         chapters: List<Chapter>,
         entries: Map<String, ThirdPartyMangaScanCacheEntry>,
-        nowMillis: Long,
         failedSourceCount: Int = 0,
     ): ThirdPartyMangaScanSnapshot {
-        if (context.instances.isEmpty()) return ThirdPartyMangaScanSnapshot(isFresh = true)
+        if (context.instances.isEmpty()) return ThirdPartyMangaScanSnapshot()
         val resourceNames = entries.values.flatMapTo(HashSet(), ThirdPartyMangaScanCacheEntry::resourceNames)
         val matchedChapterIds = chapters.mapNotNullTo(HashSet()) { chapter ->
             val candidates = downloadProvider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
             chapter.id.takeIf { candidates.any(resourceNames::contains) }
         }
-        val isFresh = context.cacheKeys.all { key ->
-            entries[key]?.scannedAtMillis?.let { scannedAt ->
-                nowMillis - scannedAt in 0..AUTO_SCAN_TTL_MILLIS
-            } == true
-        }
         return ThirdPartyMangaScanSnapshot(
             hasEnabledSources = true,
             matchedChapterIds = matchedChapterIds,
-            isFresh = isFresh,
             failedSourceCount = failedSourceCount,
         )
     }
@@ -185,9 +177,5 @@ class ThirdPartyMangaScanner(
     ) {
         // Cache keys for all instances currently enabled for the manga.
         val cacheKeys = cacheKeyBySourceId.values.toSet()
-    }
-
-    companion object {
-        private const val AUTO_SCAN_TTL_MILLIS = 60_000L
     }
 }

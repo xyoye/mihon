@@ -15,6 +15,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
@@ -44,7 +48,6 @@ class ThirdPartyMangaScannerTest {
         val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
 
         snapshot.hasEnabledSources shouldBe true
-        snapshot.isFresh shouldBe true
         snapshot.failedSourceCount shouldBe 0
         snapshot.matchedChapterIds.shouldContainExactlyInAnyOrder(47L, 48L)
         coVerify(exactly = 1) {
@@ -67,6 +70,26 @@ class ThirdPartyMangaScannerTest {
 
         snapshot.matchedChapterIds shouldBe setOf(47L)
         snapshot.failedSourceCount shouldBe 1
+    }
+
+    /** Verifies that scan cancellation propagates and does not overwrite the latest successful cache. */
+    @Test
+    fun retainsPreviousMatchesWhenScanIsCancelled() = runTest {
+        val fixture = createFixture()
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } returns listOf(
+            resource("第47话.cbz", contentLength = 1024L),
+        )
+        fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } coAnswers { awaitCancellation() }
+
+        val scanJob = launch {
+            fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+        }
+        runCurrent()
+        scanJob.cancelAndJoin()
+
+        val snapshot = fixture.scanner.getCachedSnapshot(fixture.manga, fixture.chapters, fixture.source)
+        snapshot.matchedChapterIds shouldBe setOf(47L)
     }
 
     /** Creates a test environment that contains an instance to enable WebDAV and four chapters. */
