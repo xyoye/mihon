@@ -15,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -145,6 +147,7 @@ class MangaViewModel(
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
     private val thirdPartyMangaScanner: ThirdPartyMangaScanner,
+    private val thirdPartyTransferManager: ThirdPartyTransferManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -212,9 +215,37 @@ class MangaViewModel(
 
     // A finished chapter leaves the queue, and its last status change can be lost with it, so its state is left to
     // the queried item once it's no longer queued
-    private val queuedDownloadStates = combine(downloadStates, downloadManager.queueState) { states, queue ->
-        val queuedChapterIds = queue.mapTo(HashSet()) { it.chapter.id }
-        states.filterKeys { it in queuedChapterIds }
+    private val queuedDownloadStates = combine(
+        downloadStates,
+        downloadManager.queueState,
+        thirdPartyTransferManager.tasks,
+    ) { states, queue, thirdPartyTasks ->
+        val thirdPartyStates = thirdPartyTasks
+            .filter { it.direction == com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection.DOWNLOAD }
+            .associate { task ->
+                val state = when (task.state) {
+                    ThirdPartyTransferState.QUEUED -> Download.State.QUEUE
+                    ThirdPartyTransferState.PREPARING,
+                    ThirdPartyTransferState.TRANSFERRING,
+                    ThirdPartyTransferState.VERIFYING,
+                    -> Download.State.DOWNLOADING
+                    ThirdPartyTransferState.FAILED -> Download.State.ERROR
+                    else -> Download.State.NOT_DOWNLOADED
+                }
+                task.chapterId to state
+            }
+        val queuedChapterIds = queue.mapTo(HashSet()) { it.chapter.id } + thirdPartyStates.keys
+        thirdPartyStates.forEach { (chapterId, state) ->
+            if (state == Download.State.DOWNLOADING) {
+                val task = thirdPartyTasks.last { it.chapterId == chapterId }
+                downloadProgress[chapterId] = if (task.progressTotal > 0) {
+                    (task.progressCurrent * 100 / task.progressTotal).toInt()
+                } else {
+                    0
+                }
+            }
+        }
+        states.filterKeys { it in queuedChapterIds } + thirdPartyStates
     }
 
     private val hideMissingChapters = libraryPreferences.hideMissingChapters.get()
@@ -784,7 +815,7 @@ class MangaViewModel(
             // The queueing outlives the screen, the add to library prompt doesn't
             appScope.launch {
                 if (startNowId != null) {
-                    downloadManager.startDownloadNow(startNowId)
+                    downloadChapters(chapters, prioritize = true)
                 } else {
                     downloadChapters(chapters)
                 }
@@ -845,8 +876,16 @@ class MangaViewModel(
     }
 
     private fun cancelDownload(chapterId: Long) {
-        val activeDownload = downloadManager.getQueuedDownloadOrNull(chapterId) ?: return
         viewModelScope.launch {
+            val thirdPartyTask = thirdPartyTransferManager.tasks.value
+                .lastOrNull { it.chapterId == chapterId && !it.isTerminal() }
+            if (thirdPartyTask != null) {
+                thirdPartyTransferManager.cancel(thirdPartyTask.id)
+                downloadStates.value -= chapterId
+                downloadProgress.remove(chapterId)
+                return@launch
+            }
+            val activeDownload = downloadManager.getQueuedDownloadOrNull(chapterId) ?: return@launch
             downloadManager.cancelQueuedDownloads(listOf(activeDownload))
             updateDownloadState(activeDownload.apply { status = Download.State.NOT_DOWNLOADED })
         }
@@ -930,9 +969,9 @@ class MangaViewModel(
      * Downloads the given list of chapters with the manager.
      * @param chapters the list of chapters to download.
      */
-    private suspend fun downloadChapters(chapters: List<Chapter>) {
+    private suspend fun downloadChapters(chapters: List<Chapter>, prioritize: Boolean = false) {
         val manga = successState?.manga ?: return
-        downloadManager.downloadChapters(manga, chapters)
+        thirdPartyTransferManager.routeDownloads(manga, chapters, prioritize)
     }
 
     /**

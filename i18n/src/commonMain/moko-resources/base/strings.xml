@@ -1105,6 +1105,9 @@
     <string name="xyoye_connection_failed">Connection failed</string>
     <string name="xyoye_connection_failed_detail">Connection failed: %s</string>
     <string name="xyoye_enabled">Enabled</string>
+    <string name="xyoye_allow_as_download_source">Allow as download source</string>
+    <string name="xyoye_download_from_third_party">Download from third-party sources</string>
+    <string name="xyoye_download_from_third_party_summary">Prefer matched third-party sources and fall back to the extension if all fail</string>
     <string name="xyoye_saved">Saved</string>
     <string name="xyoye_invalid_config">Enter a valid name, URL, username, and timeout</string>
     <string name="xyoye_source_local">Local</string>
@@ -1131,4 +1134,24 @@
     <string name="xyoye_webdav_source">WebDAV source</string>
     <string name="xyoye_delete_source_title">Delete source?</string>
     <string name="xyoye_delete_source_message">Delete “%s” and its locally saved credentials? Remote content will not be deleted.</string>
+    <string name="xyoye_third_party_transfer">Third-party transfers</string>
+    <string name="xyoye_third_party_transfer_running">Transferring chapter content</string>
+    <string name="xyoye_sync_to_third_party">Sync to third-party source</string>
+    <string name="xyoye_select_sync_targets">Select target sources</string>
+    <string name="xyoye_delete_local_after_sync">Delete local download after all targets succeed</string>
+    <string name="xyoye_no_third_party_transfers">No third-party transfers</string>
+    <string name="xyoye_clear_finished_transfers">Clear finished</string>
+    <string name="xyoye_transfer_upload">Upload</string>
+    <string name="xyoye_transfer_download">Download</string>
+    <string name="xyoye_waiting_source">Waiting for source</string>
+    <string name="xyoye_transfer_queued">Queued</string>
+    <string name="xyoye_transfer_preparing">Preparing</string>
+    <string name="xyoye_transfer_running_state">Transferring</string>
+    <string name="xyoye_transfer_verifying">Verifying</string>
+    <string name="xyoye_transfer_completed">Completed</string>
+    <string name="xyoye_transfer_skipped">Remote content already exists</string>
+    <string name="xyoye_transfer_failed">Failed</string>
+    <string name="xyoye_transfer_fallback">Handed off to extension download</string>
+    <string name="xyoye_transfer_cancelled">Cancelled</string>
+    <string name="xyoye_third_party_label">Third-party</string>
 </resources>

@@ -123,6 +123,7 @@ fun MangaScreen(
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
+    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
@@ -173,6 +174,7 @@ fun MangaScreen(
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+            onMultiSyncClicked = onMultiSyncClicked,
             onDiagnoseChapterClicked = onDiagnoseChapterClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onChapterSwipe = onChapterSwipe,
@@ -213,6 +215,7 @@ fun MangaScreen(
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
+            onMultiSyncClicked = onMultiSyncClicked,
             onDiagnoseChapterClicked = onDiagnoseChapterClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onChapterSwipe = onChapterSwipe,
@@ -268,6 +271,7 @@ private fun MangaScreenSmallImpl(
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
+    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
@@ -336,6 +340,7 @@ private fun MangaScreenSmallImpl(
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
                 onDownloadChapter = onDownloadChapter,
+                onMultiSyncClicked = onMultiSyncClicked.takeIf { state.thirdPartyScanSnapshot.hasEnabledSources },
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 fillFraction = 1f,
             )
@@ -510,6 +515,7 @@ fun MangaScreenLargeImpl(
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
+    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For swipe actions
@@ -573,6 +579,7 @@ fun MangaScreenLargeImpl(
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
                 onDownloadChapter = onDownloadChapter,
+                onMultiSyncClicked = onMultiSyncClicked.takeIf { state.thirdPartyScanSnapshot.hasEnabledSources },
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 fillFraction = 0.5f,
                 modifier = Modifier
@@ -709,6 +716,7 @@ private fun SharedMangaBottomActionMenu(
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onMultiSyncClicked: ((List<Chapter>) -> Unit)?,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
     fillFraction: Float,
     modifier: Modifier = Modifier,
@@ -735,6 +743,9 @@ private fun SharedMangaBottomActionMenu(
             onDownloadChapter!!(selected.toList(), ChapterDownloadAction.START)
         }.takeIf {
             onDownloadChapter != null && selected.fastAny { it.downloadState != Download.State.DOWNLOADED }
+        },
+        onSyncClicked = onMultiSyncClicked?.let { sync ->
+            { sync(selected.fastMap { it.chapter }) }
         },
         onDeleteClicked = {
             onMultiDeleteClicked(selected.fastMap { it.chapter })

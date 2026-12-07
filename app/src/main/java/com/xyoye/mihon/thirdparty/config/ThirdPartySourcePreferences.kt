@@ -17,7 +17,7 @@ import tachiyomi.core.common.preference.PreferenceStore
 @Inject
 @SingleIn(AppScope::class)
 class ThirdPartySourcePreferences(
-    preferenceStore: PreferenceStore,
+    private val preferenceStore: PreferenceStore,
     private val json: Json,
 ) {
     // The password is stored separately by TrirdPartyCredentialStore, and authentication secrets are not allowed in this preference.
@@ -26,6 +26,12 @@ class ThirdPartySourcePreferences(
         defaultValue = ThirdPartySourceSettings(),
         serializer = { json.encodeToString(it.normalized()) },
         deserializer = ::decodeSettings,
+    )
+
+    // Download settings using stand-alone boolean preferences to avoid rewrite complete instance configurations for each switch.
+    val downloadFromThirdParty: Preference<Boolean> = preferenceStore.getBoolean(
+        DOWNLOAD_FROM_THIRD_PARTY_KEY,
+        true,
     )
 
     /**
@@ -46,5 +52,6 @@ class ThirdPartySourcePreferences(
 
     companion object {
         private const val SETTINGS_KEY = "xyoye_third_party_source_settings"
+        private const val DOWNLOAD_FROM_THIRD_PARTY_KEY = "xyoye_download_from_third_party"
     }
 }

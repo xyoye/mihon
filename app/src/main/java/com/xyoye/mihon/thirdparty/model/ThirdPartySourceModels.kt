@@ -39,6 +39,8 @@ data class ThirdPartySourceConfig(
     val baseUrl: String,
     val username: String,
     val enabled: Boolean = true,
+    // Whether the original download button is allowed to download this instance as a remote candidate.
+    val downloadEnabled: Boolean = true,
     val timeoutSeconds: Int = DEFAULT_TIMEOUT_SECONDS,
 ) {
     companion object {
@@ -58,6 +60,10 @@ data class ThirdPartySourceSettings(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val sourceOrder: List<ContentSourceKind> = DEFAULT_SOURCE_ORDER,
     val instances: List<ThirdPartySourceConfig> = emptyList(),
+    // The target instance that was recently identified for synchronizing windows.
+    val lastSyncTargetIds: Set<String> = emptySet(),
+    // Whether local downloads should be deleted after synchronisation has been successful and will be closed by default.
+    val deleteLocalAfterSync: Boolean = false,
 ) {
     /**
      * Normalizes persisted settings so every source kind appears exactly once in ordering.
@@ -83,11 +89,12 @@ data class ThirdPartySourceSettings(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             sourceOrder = normalizedOrder,
             instances = normalizedInstances,
+            lastSyncTargetIds = lastSyncTargetIds.intersect(normalizedInstances.mapTo(HashSet()) { it.id }),
         )
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
 
         val DEFAULT_SOURCE_ORDER = listOf(
             ContentSourceKind.LOCAL,

@@ -30,7 +30,6 @@ fun ChapterSourceDiagnosticDialog(
     diagnostics: List<ChapterSourceDiagnostic>?,
     onDismissRequest: () -> Unit,
     onOpenOnce: (ChapterSourceDiagnostic) -> Unit,
-    onSync: (ChapterSourceDiagnostic) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -49,7 +48,6 @@ fun ChapterSourceDiagnosticDialog(
                         DiagnosticItem(
                             item = item,
                             onOpenOnce = { onOpenOnce(item) },
-                            onSync = { onSync(item) },
                         )
                     }
                 }
@@ -60,7 +58,7 @@ fun ChapterSourceDiagnosticDialog(
 
 /** Draws individual source diagnostics. */
 @Composable
-private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit, onSync: () -> Unit) {
+private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -76,12 +74,6 @@ private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit
         if (item.available && item.sourceKind != ContentSourceKind.CACHE) {
             TextButton(onClick = onOpenOnce) {
                 Text(stringResource(MR.strings.xyoye_open_once))
-            }
-        } else if (!item.available && item.sourceKind == ContentSourceKind.THIRD_PARTY &&
-            item.failureReason?.name == "NOT_FOUND"
-        ) {
-            TextButton(onClick = onSync) {
-                Text(stringResource(MR.strings.xyoye_sync_to_source))
             }
         }
     }

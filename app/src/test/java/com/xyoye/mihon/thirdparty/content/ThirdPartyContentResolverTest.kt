@@ -69,6 +69,35 @@ class ThirdPartyContentResolverTest {
         remote?.source?.id shouldBe second.id
     }
 
+    /** An instance of verifying the ability to close a download will not enter a third-party download candidate. */
+    @Test
+    fun excludesInstancesWithDownloadDisabledFromCandidates() = runTest {
+        val preferenceStore = InMemoryPreferenceStore()
+        val preferences = ThirdPartySourcePreferences(preferenceStore, Json { ignoreUnknownKeys = true })
+        val disabled = config("dav-disabled").copy(downloadEnabled = false)
+        val enabled = config("dav-enabled")
+        preferences.settings.set(ThirdPartySourceSettings(instances = listOf(disabled, enabled)))
+        val manga = mockk<Manga> { every { title } returns "十罪" }
+        val chapter = mockk<Chapter> {
+            every { name } returns "第47话"
+            every { scanlator } returns null
+            every { url } returns "/chapter/47"
+        }
+        val source = mockk<Source>()
+        val downloadProvider = mockk<DownloadProvider> {
+            every { getSourceDirName(source) } returns "Mihon"
+            every { getMangaDirName("十罪") } returns "十罪"
+            every { getValidChapterDirNames(any(), any(), any()) } returns listOf("第47话.cbz")
+        }
+        val webDavClient = mockk<WebDavClient>()
+        coEvery { webDavClient.propFind(enabled, any(), 1) } returns listOf(
+            WebDavResource("/第47话.cbz", "第47话.cbz", false, 1024L, null),
+        )
+        val resolver = ThirdPartyContentResolver(preferences, downloadProvider, webDavClient)
+
+        resolver.findDownloadCandidates(manga, chapter, source).map { it.source.id } shouldBe listOf(enabled.id)
+    }
+
     /** Create test configuration with WebDAV instance. */
     private fun config(id: String): ThirdPartySourceConfig {
         return ThirdPartySourceConfig(

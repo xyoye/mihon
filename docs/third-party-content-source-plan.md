@@ -9,6 +9,7 @@ The first phase adds an extensible third-party content source framework to Mihon
 3. Diagnose chapter sources and temporarily select a source for one reading session.
 4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
 5. Let the download action prefer configured third-party instances and fall back to the plugin after all remote candidates fail;
+   show third-party scan state with a cloud icon on the manga detail page.
 6. Keep Fork implementation in an independent namespace and limit upstream changes to small integration points.
 
 ## Initial product rules
@@ -19,7 +20,8 @@ The first phase adds an extensible third-party content source framework to Mihon
 - Diagnostics show the complete source chain grouped into native, third-party, and fallback sources.
 - Available sources provide `Open once`; this choice is not persisted as a chapter override.
 - Diagnostics handle one-chapter inspection and `Open once`; formal synchronization uses the multi-selection action bar.
-- Allow `Open once` for available sources and `Sync here` for missing third-party sources.
+- Multi-selected chapters synchronize through a dialog that shows pending counts per instance and selects the first instance
+- Provide Synchronize to third-party source in the chapter multi-selection bar, confirming target instances each time and remembering the previous selection.
 - The reader toolbar shows the actual source label before the chapter name.
 - Same-name remote content is skipped by default; the synchronization dialog can explicitly enable overwrite.
 - The first phase never deletes remote content automatically; deletion is explicit.
@@ -138,6 +140,19 @@ Acceptance: verify remote opening, plugin opening, and failure fallback for chap
 
 Acceptance: synchronize a test chapter to WebDAV and diagnose and read the resulting content again.
 
+### Phase 8: Transfer queue and download routing
+
+- Use an independent persistent queue for synchronization and local downloads, restoring unfinished tasks after process restart.
+- Add a Third-Party Transfer page with direction, instance, phase, progress, pause, cancel, retry, and cleanup controls.
+- Provide a global `Download from third-party sources` switch and an instance-level `Allow as download source` switch; both
+- Try third-party instances in order. If all fail or no candidate exists, enqueue a plugin download; user cancellation does not
+- Project third-party downloads into the existing queue and distinguish them with a cloud icon and `Third-party · instance`.
+- Enable `Delete local download after synchronization` only when selected chapters include local downloads, and delete only after
+- Use a foreground Worker and a dedicated notification channel with pause and cancel actions.
+
+Acceptance: uploads and downloads continue after leaving the page, and pause, cancellation, fallback, and process restart follow
+queue state rules.
+
 ### Phase 9: Verification and completion
 
 - Maintain both `CHANGELOG-fork.md` and `CHANGELOG-fork.zh-CN.md` for Fork user-visible changes.
@@ -177,17 +192,18 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | Chapter cloud button | Opens only third-party sources in order |
 | Long-press chapter cloud button | Opens diagnostics for the full source chain |
 | App restart | Configuration, ordering, and non-sensitive state restore correctly |
+| Multi-chapter synchronization | Shows pending counts per instance, selects the first incomplete instance, and enters the transfer queue |
+| Chapter is not locally downloaded | Reuse complete cache first, fetch missing pages from the plugin, and generate CBZ |
+| Third-party download succeeds | Write to the local Mihon download directory and show the cloud icon and instance name |
+| All third-party downloads fail | Enqueue a plugin download and retain failure diagnostics |
+| User cancels a third-party download | End the task without falling back to plugin download |
+| Delete local files after multi-target sync | Delete only when every target succeeds or is already valid; retain files after any failure |
 
 ## Commit plan
 
-1. `Add third-party content source models and configuration storage`
-2. `Implement WebDAV transfer and capability detection`
-3. `Add the third-party content source settings screen`
-4. `Implement remote directory protocols and content recognition`
-4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
-3. Diagnose chapter sources and temporarily select a source for one reading session.
-4. Synchronize local downloads, complete reader caches, or plugin content to WebDAV.
-8. `Add third-party content source verification and change records`
+Keep the feature commits focused on models, WebDAV, settings, remote recognition, reading, diagnostics, synchronization,
+transfer routing, and verification. If a phase cannot build independently, combine only adjacent commits with a direct dependency;
+do not mix unrelated changes.
 
 ## Stop conditions
 

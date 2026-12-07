@@ -3,12 +3,16 @@ package com.xyoye.mihon.thirdparty.content
 import android.content.Context
 import com.hippo.unifile.UniFile
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferProgress
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferProgressUnit
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import com.xyoye.mihon.thirdparty.webdav.WebDavException
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
@@ -38,6 +42,7 @@ class WebDavChapterSyncer(
     private val context: Context,
     private val preferences: ThirdPartySourcePreferences,
     private val downloadProvider: DownloadProvider,
+    private val chapterCache: ChapterCache,
     private val webDavClient: WebDavClient,
 ) {
     /**
@@ -49,7 +54,13 @@ class WebDavChapterSyncer(
      * @param source Plugin source.
      * @return Synchronization result.
      */
-    suspend fun sync(sourceId: String, manga: Manga, chapter: Chapter, source: Source): ChapterSyncResult {
+    suspend fun sync(
+        sourceId: String,
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+        onProgress: (ThirdPartyTransferProgress) -> Unit = {},
+    ): ChapterSyncResult {
         val config = preferences.settings.get().instances.firstOrNull { it.id == sourceId && it.enabled }
             ?: return ChapterSyncResult.Failed("source_unavailable")
         val sourceDir = downloadProvider.getSourceDirName(source)
@@ -63,15 +74,24 @@ class WebDavChapterSyncer(
         } catch (_: WebDavException.NotFound) {
             false
         }
-        if (exists) return ChapterSyncResult.Skipped
+        if (exists) {
+            val remote = webDavClient.propFind(config, destination, depth = 0).firstOrNull()
+            return if ((remote?.contentLength ?: 0L) > 0L) {
+                ChapterSyncResult.Skipped
+            } else {
+                ChapterSyncResult.Failed("invalid_existing_content")
+            }
+        }
 
-        val archive = withContext(Dispatchers.IO) { buildArchive(manga, chapter, source) }
+        onProgress(ThirdPartyTransferProgress(ThirdPartyTransferState.PREPARING))
+        val archive = withContext(Dispatchers.IO) { buildArchive(manga, chapter, source, onProgress) }
             ?: return ChapterSyncResult.Failed("content_unavailable")
         val staging = listOf(".mihon", "staging", "${UUID.randomUUID()}.part")
         return try {
             ensureCollections(config, listOf(sourceDir, mangaDir))
             ensureCollections(config, listOf(".mihon", "staging"))
-            webDavClient.put(config, staging, archive.asRequestBody(), overwrite = false)
+            webDavClient.put(config, staging, archive.asRequestBody(onProgress), overwrite = false)
+            onProgress(ThirdPartyTransferProgress(ThirdPartyTransferState.VERIFYING))
             webDavClient.move(config, staging, destination, overwrite = false)
             ChapterSyncResult.Success
         } catch (error: WebDavException.Protocol) {
@@ -95,7 +115,12 @@ class WebDavChapterSyncer(
     }
 
     /** Reuses local downloads or a complete reader cache before fetching the full chapter from the plugin. */
-    private suspend fun buildArchive(manga: Manga, chapter: Chapter, source: Source): File? {
+    private suspend fun buildArchive(
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+        onProgress: (ThirdPartyTransferProgress) -> Unit,
+    ): File? {
         val local = downloadProvider.findChapterDir(
             chapter.name,
             chapter.scanlator,
@@ -114,7 +139,7 @@ class WebDavChapterSyncer(
         }
         val httpSource = source as? HttpSource ?: return output.also(File::delete).let { null }
         return runCatching {
-            zipPluginChapter(httpSource, chapter, output)
+            zipPluginChapter(httpSource, chapter, output, onProgress)
             output
         }.getOrElse {
             output.delete()
@@ -134,35 +159,71 @@ class WebDavChapterSyncer(
     }
 
     /** Fetches the complete plugin chapter and builds a CBZ without exposing partial output. */
-    private suspend fun zipPluginChapter(source: HttpSource, chapter: Chapter, output: File) {
+    private suspend fun zipPluginChapter(
+        source: HttpSource,
+        chapter: Chapter,
+        output: File,
+        onProgress: (ThirdPartyTransferProgress) -> Unit,
+    ) {
         val pages = source.getPageList(chapter.toSChapter())
         ZipOutputStream(output.outputStream().buffered()).use { zip ->
             pages.forEachIndexed { index, page ->
                 if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
-                source.getImage(page).use { response ->
-                    val extension =
-                        response.body.contentType()?.subtype?.substringBefore('+')?.takeIf { it.isNotBlank() }
-                            ?: page.imageUrl?.substringAfterLast('.', "jpg")?.substringBefore('?')
-                            ?: "jpg"
-                    val fileName = "%03d.%s".format(Locale.ENGLISH, index + 1, extension)
-                    zip.putNextEntry(ZipEntry(fileName))
-                    response.body.byteStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
+                val imageUrl = requireNotNull(page.imageUrl)
+                val cachedFile = chapterCache.getImageFile(imageUrl).takeIf {
+                    chapterCache.isImageInCache(imageUrl) && it.length() > 0L
                 }
+                val extension = imageUrl.substringAfterLast('.', "jpg").substringBefore('?').ifBlank { "jpg" }
+                val fileName = "%03d.%s".format(Locale.ENGLISH, index + 1, extension)
+                zip.putNextEntry(ZipEntry(fileName))
+                if (cachedFile != null) {
+                    cachedFile.inputStream().use { it.copyTo(zip) }
+                } else {
+                    source.getImage(page).use { response -> response.body.byteStream().use { it.copyTo(zip) } }
+                }
+                zip.closeEntry()
+                onProgress(
+                    ThirdPartyTransferProgress(
+                        state = ThirdPartyTransferState.PREPARING,
+                        current = (index + 1).toLong(),
+                        total = pages.size.toLong(),
+                        unit = ThirdPartyTransferProgressUnit.PAGES,
+                    ),
+                )
             }
         }
     }
 
     /** Wraps a temporary file in a streaming request body so large chapters are not loaded into memory. */
-    private fun File.asRequestBody(): RequestBody {
+    private fun File.asRequestBody(onProgress: (ThirdPartyTransferProgress) -> Unit): RequestBody {
         val file = this
         return object : RequestBody() {
             override fun contentType() = "application/vnd.comicbook+zip".toMediaType()
             override fun contentLength() = file.length()
             override fun writeTo(sink: BufferedSink) {
-                file.source().use(sink::writeAll)
+                file.source().use { source ->
+                    var written = 0L
+                    while (true) {
+                        val count = source.read(sink.buffer, UPLOAD_BUFFER_SIZE)
+                        if (count == -1L) break
+                        written += count
+                        sink.emitCompleteSegments()
+                        onProgress(
+                            ThirdPartyTransferProgress(
+                                state = ThirdPartyTransferState.TRANSFERRING,
+                                current = written,
+                                total = file.length(),
+                                unit = ThirdPartyTransferProgressUnit.BYTES,
+                            ),
+                        )
+                    }
+                }
             }
         }
+    }
+
+    companion object {
+        private const val UPLOAD_BUFFER_SIZE = 64L * 1024L
     }
 }
 

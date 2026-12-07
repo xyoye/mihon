@@ -42,6 +42,12 @@ object Notifications {
     const val ID_DOWNLOAD_CHAPTER_ERROR = -202
 
     /**
+     * Fork third-party transfers use an independent channel so their lifecycle does not interfere with upstream downloads.
+     */
+    const val CHANNEL_THIRD_PARTY_TRANSFER = "xyoye_third_party_transfer_channel"
+    const val ID_THIRD_PARTY_TRANSFER = -801
+
+    /**
      * Notification channel and ids used by the library updater.
      */
     const val CHANNEL_NEW_CHAPTERS = "new_chapters_channel"
@@ -141,6 +147,10 @@ object Notifications {
                 buildNotificationChannel(CHANNEL_DOWNLOADER_ERROR, IMPORTANCE_LOW) {
                     setName(context.stringResource(MR.strings.channel_errors))
                     setGroup(GROUP_DOWNLOADER)
+                    setShowBadge(false)
+                },
+                buildNotificationChannel(CHANNEL_THIRD_PARTY_TRANSFER, IMPORTANCE_LOW) {
+                    setName(context.stringResource(MR.strings.xyoye_third_party_transfer))
                     setShowBadge(false)
                 },
                 buildNotificationChannel(CHANNEL_BACKUP_RESTORE_PROGRESS, IMPORTANCE_LOW) {

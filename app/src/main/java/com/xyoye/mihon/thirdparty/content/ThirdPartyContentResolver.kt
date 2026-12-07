@@ -64,6 +64,34 @@ class ThirdPartyContentResolver(
     }
 
     /**
+     * Selects all remote chapters that are allowed to be downloaded in an instance order.
+     *
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param source Plugin source.
+     * @return Remote chapters that can be tried in turn.
+     */
+    suspend fun findDownloadCandidates(
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+    ): List<RemoteChapter> {
+        return buildList {
+            preferences.settings.get().instances
+                .filter { it.enabled && it.downloadEnabled }
+                .forEach { config ->
+                    try {
+                        find(config, manga, chapter, source)?.let(::add)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: WebDavException) {
+                        // The download router tries the next instance and falls back to the plugin source after all candidates fail.
+                    }
+                }
+        }
+    }
+
+    /**
      * Finds chapters in the specified third-party instance for fixed source only at this opening.
      *
      * @param sourceId Third-party instance primary key.

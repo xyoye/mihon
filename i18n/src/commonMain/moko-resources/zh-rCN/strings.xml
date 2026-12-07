@@ -972,6 +972,9 @@
     <string name="xyoye_connection_failed">连接失败</string>
     <string name="xyoye_connection_failed_detail">连接失败：%s</string>
     <string name="xyoye_enabled">启用</string>
+    <string name="xyoye_allow_as_download_source">允许作为下载来源</string>
+    <string name="xyoye_download_from_third_party">从第三方源下载</string>
+    <string name="xyoye_download_from_third_party_summary">优先使用已匹配的第三方源，全部失败后回退插件源</string>
     <string name="xyoye_saved">已保存</string>
     <string name="xyoye_invalid_config">请输入有效的名称、地址、用户名和超时</string>
     <string name="xyoye_source_local">本地</string>
@@ -998,4 +1001,24 @@
     <string name="xyoye_webdav_source">WebDAV 来源</string>
     <string name="xyoye_delete_source_title">删除来源？</string>
     <string name="xyoye_delete_source_message">删除“%s”及其本机保存的凭据？远端内容不会被删除。</string>
+    <string name="xyoye_third_party_transfer">第三方传输</string>
+    <string name="xyoye_third_party_transfer_running">正在传输章节内容</string>
+    <string name="xyoye_sync_to_third_party">同步到第三方源</string>
+    <string name="xyoye_select_sync_targets">选择目标来源</string>
+    <string name="xyoye_delete_local_after_sync">全部目标成功后删除本地下载</string>
+    <string name="xyoye_no_third_party_transfers">暂无第三方传输任务</string>
+    <string name="xyoye_clear_finished_transfers">清理已结束</string>
+    <string name="xyoye_transfer_upload">同步到第三方</string>
+    <string name="xyoye_transfer_download">下载到本地</string>
+    <string name="xyoye_waiting_source">等待匹配来源</string>
+    <string name="xyoye_transfer_queued">等待中</string>
+    <string name="xyoye_transfer_preparing">正在准备</string>
+    <string name="xyoye_transfer_running_state">正在传输</string>
+    <string name="xyoye_transfer_verifying">正在校验</string>
+    <string name="xyoye_transfer_completed">已完成</string>
+    <string name="xyoye_transfer_skipped">远端内容已存在</string>
+    <string name="xyoye_transfer_failed">失败</string>
+    <string name="xyoye_transfer_fallback">已交给插件下载</string>
+    <string name="xyoye_transfer_cancelled">已取消</string>
+    <string name="xyoye_third_party_label">第三方</string>
 </resources>

@@ -6,6 +6,8 @@ import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.content.ChapterSourceDiagnoser
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.content.WebDavChapterSyncer
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferWorker
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
@@ -79,6 +81,7 @@ interface AppGraph : ViewModelGraph {
     fun inject(backupCreateWorker: BackupCreateWorker)
     fun inject(delayedTrackingUpdateWorker: DelayedTrackingUpdateWorker)
     fun inject(downloadWorker: DownloadWorker)
+    fun inject(thirdPartyTransferWorker: ThirdPartyTransferWorker)
     fun inject(notificationReceiver: NotificationReceiver)
     fun inject(notificationReceiver: SecureActivityDelegateImpl)
     fun inject(extensionInstallActivity: ExtensionInstallActivity)
@@ -105,6 +108,7 @@ interface AppGraph : ViewModelGraph {
     val thirdPartyContentResolver: ThirdPartyContentResolver
     val chapterSourceDiagnoser: ChapterSourceDiagnoser
     val webDavChapterSyncer: WebDavChapterSyncer
+    val thirdPartyTransferManager: ThirdPartyTransferManager
 
     val crashLogUtil: CrashLogUtil
 

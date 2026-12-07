@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -22,10 +21,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.xyoye.mihon.thirdparty.content.ChapterSyncResult
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
+import com.xyoye.mihon.thirdparty.ui.SyncTargetDialog
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
@@ -70,7 +69,6 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 class MangaScreen(
     private val mangaId: Long,
@@ -90,6 +88,7 @@ class MangaScreen(
         val graph = context.appGraph
         var diagnosticChapter by remember { mutableStateOf<Chapter?>(null) }
         var diagnostics by remember { mutableStateOf<List<ChapterSourceDiagnostic>?>(null) }
+        var syncChapters by remember { mutableStateOf<List<Chapter>?>(null) }
         val viewModel =
             assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
                 create(mangaId = mangaId, isFromSource = fromSource)
@@ -193,6 +192,7 @@ class MangaScreen(
             onMultiBookmarkClicked = viewModel::bookmarkChapters,
             onMultiMarkAsReadClicked = viewModel::markChaptersRead,
             onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
+            onMultiSyncClicked = { chapters -> syncChapters = chapters },
             onDiagnoseChapterClicked = { chapter ->
                 diagnosticChapter = chapter
                 diagnostics = null
@@ -210,6 +210,35 @@ class MangaScreen(
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,
         )
+
+        syncChapters?.let { chapters ->
+            val settings = graph.thirdPartySourcePreferences.settings.get().normalized()
+            val instances = settings.instances.filter { it.enabled }
+            SyncTargetDialog(
+                instances = instances,
+                initialTargetIds = settings.lastSyncTargetIds,
+                initialDeleteLocal = settings.deleteLocalAfterSync,
+                onDismissRequest = { syncChapters = null },
+                onConfirm = { targetIds, deleteLocal ->
+                    graph.thirdPartySourcePreferences.settings.set(
+                        settings.copy(
+                            lastSyncTargetIds = targetIds,
+                            deleteLocalAfterSync = deleteLocal,
+                        ),
+                    )
+                    scope.launch {
+                        graph.thirdPartyTransferManager.enqueueUploads(
+                            manga = successState.manga,
+                            chapters = chapters,
+                            sourceIds = targetIds,
+                            deleteLocalAfterSuccess = deleteLocal,
+                        )
+                    }
+                    viewModel.toggleAllSelection(false)
+                    syncChapters = null
+                },
+            )
+        }
 
         diagnosticChapter?.let { chapter ->
             ChapterSourceDiagnosticDialog(
@@ -231,31 +260,6 @@ class MangaScreen(
                             thirdPartySourceId = diagnostic.sourceId,
                         ),
                     )
-                },
-                onSync = { diagnostic ->
-                    val sourceId = diagnostic.sourceId ?: return@ChapterSourceDiagnosticDialog
-                    scope.launch {
-                        val result = graph.webDavChapterSyncer.sync(
-                            sourceId,
-                            successState.manga,
-                            chapter,
-                            successState.source,
-                        )
-                        val message = when (result) {
-                            ChapterSyncResult.Success -> context.contextStringResource(MR.strings.xyoye_sync_success)
-                            ChapterSyncResult.Skipped -> context.contextStringResource(MR.strings.xyoye_sync_skipped)
-                            is ChapterSyncResult.Failed -> context.contextStringResource(
-                                MR.strings.xyoye_sync_failed_detail,
-                                result.reason,
-                            )
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                        diagnostics = graph.chapterSourceDiagnoser.diagnose(
-                            successState.manga,
-                            chapter,
-                            successState.source,
-                        )
-                    }
                 },
             )
         }

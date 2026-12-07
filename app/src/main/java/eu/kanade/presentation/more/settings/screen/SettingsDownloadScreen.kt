@@ -34,7 +34,13 @@ object SettingsDownloadScreen : SearchableSettings {
         val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
 
         val downloadPreferences = remember { context.appGraph.downloadPreferences }
+        val thirdPartyPreferences = remember { context.appGraph.thirdPartySourcePreferences }
         return listOf(
+            Preference.PreferenceItem.SwitchPreference(
+                preference = thirdPartyPreferences.downloadFromThirdParty,
+                title = stringResource(MR.strings.xyoye_download_from_third_party),
+                subtitle = stringResource(MR.strings.xyoye_download_from_third_party_summary),
+            ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.downloadOnlyOverWifi,
                 title = stringResource(MR.strings.connected_to_wifi),

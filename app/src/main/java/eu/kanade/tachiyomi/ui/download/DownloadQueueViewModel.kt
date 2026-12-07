@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.download
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -24,6 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class)
 class DownloadQueueViewModel(
     private val downloadManager: DownloadManager,
+    private val thirdPartyTransferManager: ThirdPartyTransferManager,
 ) : ViewModel() {
 
     val state: StateFlow<List<DownloadQueueSection>> = downloadManager.queueState
@@ -38,16 +42,28 @@ class DownloadQueueViewModel(
     val isDownloaderRunning = downloadManager.isDownloaderRunning
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), false)
 
+    // Project only active third-party downloads; terminal history remains available on the independent transfer screen.
+    val thirdPartyDownloads: StateFlow<List<ThirdPartyTransferTask>> = thirdPartyTransferManager.tasks
+        .map { tasks ->
+            tasks.filter { it.direction == ThirdPartyTransferDirection.DOWNLOAD && !it.isTerminal() }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
+
     fun startDownloads() {
         downloadManager.startDownloads()
+        thirdPartyTransferManager.resume()
     }
 
     fun pauseDownloads() {
+        thirdPartyTransferManager.pause()
         viewModelScope.launch { downloadManager.pauseDownloads() }
     }
 
     fun clearQueue() {
-        viewModelScope.launch { downloadManager.clearQueue() }
+        viewModelScope.launch {
+            downloadManager.clearQueue()
+            thirdPartyTransferManager.cancelAll()
+        }
     }
 
     fun reorder(downloads: List<Download>) {

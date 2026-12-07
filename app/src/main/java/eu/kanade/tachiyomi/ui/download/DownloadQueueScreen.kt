@@ -1,11 +1,19 @@
 package eu.kanade.tachiyomi.ui.download
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
@@ -31,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -40,6 +49,7 @@ import eu.kanade.presentation.download.DownloadQueueList
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Sort
+import mihon.icons.materialsymbols.rounded.Cloud
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -55,8 +65,9 @@ object DownloadQueueScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<DownloadQueueViewModel>()
         val downloadList by viewModel.state.collectAsStateWithLifecycle()
+        val thirdPartyDownloads by viewModel.thirdPartyDownloads.collectAsStateWithLifecycle()
         val downloadCount by remember {
-            derivedStateOf { downloadList.sumOf { it.downloads.size } }
+            derivedStateOf { downloadList.sumOf { it.downloads.size } + thirdPartyDownloads.size }
         }
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -108,7 +119,7 @@ object DownloadQueueScreen : Screen() {
                     },
                     navigateUp = navigator::pop,
                     actions = {
-                        if (downloadList.isNotEmpty()) {
+                        if (downloadList.isNotEmpty() || thirdPartyDownloads.isNotEmpty()) {
                             var sortExpanded by remember { mutableStateOf(false) }
                             val onDismissRequest = { sortExpanded = false }
                             DropdownMenu(
@@ -213,13 +224,13 @@ object DownloadQueueScreen : Screen() {
                     },
                     expanded = fabExpanded,
                     modifier = Modifier.animateFloatingActionButton(
-                        visible = downloadList.isNotEmpty(),
+                        visible = downloadList.isNotEmpty() || thirdPartyDownloads.isNotEmpty(),
                         alignment = Alignment.BottomEnd,
                     ),
                 )
             },
         ) { contentPadding ->
-            if (downloadList.isEmpty()) {
+            if (downloadList.isEmpty() && thirdPartyDownloads.isEmpty()) {
                 EmptyScreen(
                     stringRes = MR.strings.information_no_downloads,
                     modifier = Modifier.padding(contentPadding),
@@ -227,17 +238,52 @@ object DownloadQueueScreen : Screen() {
                 return@Scaffold
             }
 
-            DownloadQueueList(
-                sections = downloadList,
-                lazyListState = rememberLazyListState(),
-                contentPadding = contentPadding,
-                onReorder = viewModel::reorder,
-                onMove = viewModel::move,
-                onMoveSeries = viewModel::moveSeries,
-                onCancel = { viewModel.cancel(listOf(it)) },
-                onCancelSeries = viewModel::cancelSeries,
-                modifier = Modifier.nestedScroll(nestedScrollConnection),
-            )
+            Column(modifier = Modifier.padding(contentPadding)) {
+                if (thirdPartyDownloads.isNotEmpty()) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                        items(thirdPartyDownloads, key = ThirdPartyTransferTask::id) { task ->
+                            ListItem(
+                                leadingContent = {
+                                    Icon(MaterialSymbols.Rounded.Cloud, contentDescription = null)
+                                },
+                                headlineContent = { Text(task.chapterName) },
+                                supportingContent = {
+                                    Text(
+                                        "${stringResource(
+                                            MR.strings.xyoye_third_party_label,
+                                        )} · ${task.thirdPartySourceName ?: stringResource(
+                                            MR.strings.xyoye_waiting_source,
+                                        )}",
+                                    )
+                                },
+                                trailingContent = {
+                                    if (task.progressTotal > 0L) {
+                                        LinearProgressIndicator(
+                                            progress = {
+                                                task.progressCurrent.toFloat() / task.progressTotal.toFloat()
+                                            },
+                                            modifier = Modifier.fillMaxWidth(0.22f),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (downloadList.isNotEmpty()) {
+                    DownloadQueueList(
+                        sections = downloadList,
+                        lazyListState = rememberLazyListState(),
+                        contentPadding = PaddingValues(),
+                        onReorder = viewModel::reorder,
+                        onMove = viewModel::move,
+                        onMoveSeries = viewModel::moveSeries,
+                        onCancel = { viewModel.cancel(listOf(it)) },
+                        onCancelSeries = viewModel::cancelSeries,
+                        modifier = Modifier.nestedScroll(nestedScrollConnection).weight(1f),
+                    )
+                }
+            }
         }
     }
 }

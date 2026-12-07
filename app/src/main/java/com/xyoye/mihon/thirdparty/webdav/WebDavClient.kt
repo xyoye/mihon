@@ -19,6 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.io.OutputStream
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -118,6 +119,39 @@ class WebDavClient(
         return execute(config, request) { response ->
             requireSuccessful(response, setOf(200))
             response.body.bytes()
+        }
+    }
+
+    /**
+     * Streams a remote resource into an output and reports transferred bytes.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param output Destination stream owned by the caller.
+     * @param onProgress Byte progress callback receiving written and total bytes.
+     */
+    suspend fun download(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        output: OutputStream,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ) {
+        val request = request(config, pathSegments).get().build()
+        execute(config, request) { response ->
+            requireSuccessful(response, setOf(200))
+            val total = response.body.contentLength().coerceAtLeast(0L)
+            response.body.byteStream().use { input ->
+                val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
+                var written = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    written += count
+                    onProgress(written, total)
+                }
+                output.flush()
+            }
         }
     }
 
@@ -252,6 +286,7 @@ class WebDavClient(
     companion object {
         private val XML_MEDIA_TYPE = "application/xml; charset=utf-8".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
+        private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
         private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8" ?>
             <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop></d:propfind>
         """

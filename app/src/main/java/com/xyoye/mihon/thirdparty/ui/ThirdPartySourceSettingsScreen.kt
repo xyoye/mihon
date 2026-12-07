@@ -70,6 +70,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
         var password by remember { mutableStateOf("") }
         var timeout by remember { mutableStateOf(ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS.toString()) }
         var enabled by remember { mutableStateOf(true) }
+        var downloadEnabled by remember { mutableStateOf(true) }
 
         /** Persists the current instance list and source order. */
         fun persist(
@@ -90,6 +91,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
             password = ""
             timeout = (config?.timeoutSeconds ?: ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS).toString()
             enabled = config?.enabled ?: true
+            downloadEnabled = config?.downloadEnabled ?: true
             editorVisible = true
         }
 
@@ -107,6 +109,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 baseUrl = baseUrl.trim(),
                 username = username.trim(),
                 enabled = enabled,
+                downloadEnabled = downloadEnabled,
                 timeoutSeconds = timeoutSeconds,
             )
             val existingIndex = instances.indexOfFirst { it.id == config.id }
@@ -230,6 +233,8 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 onTimeoutChange = { timeout = it },
                 enabled = enabled,
                 onEnabledChange = { enabled = it },
+                downloadEnabled = downloadEnabled,
+                onDownloadEnabledChange = { downloadEnabled = it },
                 onDismiss = { editorVisible = false },
                 onSave = {
                     val saved = saveEditor()
@@ -347,6 +352,8 @@ private fun SourceEditorDialog(
     onTimeoutChange: (String) -> Unit,
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
+    downloadEnabled: Boolean,
+    onDownloadEnabledChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
@@ -378,6 +385,10 @@ private fun SourceEditorDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(MR.strings.xyoye_enabled), Modifier.weight(1f))
                     Switch(enabled, onEnabledChange)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(MR.strings.xyoye_allow_as_download_source), Modifier.weight(1f))
+                    Switch(downloadEnabled, onDownloadEnabledChange, enabled = enabled)
                 }
                 Button(onClick = onTest) { Text(stringResource(MR.strings.xyoye_test_connection)) }
             }

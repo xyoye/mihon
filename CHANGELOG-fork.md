@@ -13,6 +13,10 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Support generating CBZ files from local downloads or plugin chapters and synchronizing them to WebDAV; same-name content is skipped by default and publication uses staging plus an atomic move.
 - Show the content source used by the current reader session in the chapter subtitle.
 - Scan third-party sources whenever manga details opens and cache chapter matches, cancelling on exit; the toolbar cloud reports refreshing, failed, and complete states with cancellation, while chapter rows show match state and can open from third-party sources only.
+- Support synchronizing selected chapters from manga details to one or more remembered third-party targets, with all synchronized output written as CBZ.
+- Add an independent third-party transfer queue, progress notifications, and task controls so uploads and downloads continue after leaving the screen.
+- Allow the existing download button to prefer enabled third-party instances, fall back to plugin download after all remote attempts fail, and identify the instance in the existing queue.
+- Optionally delete local downloads after every synchronization target succeeds; the option is disabled by default and retains local content if any target fails.
 
 ### Added and improved
 
