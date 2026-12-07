@@ -133,7 +133,18 @@ object ThirdPartySourceSettingsScreen : Screen() {
                                 val result = runCatching { webDavClient.testConnection(config) }
                                 Toast.makeText(
                                     context,
-                                    context.contextStringResource(if (result.isSuccess) MR.strings.xyoye_connection_success else MR.strings.xyoye_connection_failed),
+                                    if (result.isSuccess) {
+                                        context.contextStringResource(MR.strings.xyoye_connection_success)
+                                    } else {
+                                        context.contextStringResource(
+                                            MR.strings.xyoye_connection_failed_detail,
+                                            generateSequence(result.exceptionOrNull()) { it.cause }
+                                                .lastOrNull()
+                                                ?.javaClass
+                                                ?.simpleName
+                                                .orEmpty(),
+                                        )
+                                    },
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
