@@ -43,11 +43,10 @@ class WebDavClient(
     suspend fun testConnection(config: ThirdPartySourceConfig): WebDavCapabilities {
         val resources = propFind(config, emptyList(), depth = 0)
         val root = resources.firstOrNull()
-        val options = execute(config, request(config, emptyList()).method("OPTIONS", EMPTY_BODY).build())
-        options.use { response ->
+        return execute(config, request(config, emptyList()).method("OPTIONS", EMPTY_BODY).build()) { response ->
             val allow = response.header("Allow").orEmpty().uppercase()
             val dav = response.header("DAV").orEmpty()
-            return WebDavCapabilities(
+            WebDavCapabilities(
                 propFind = true,
                 // Range support must be verified against a file and cannot be inferred from a directory response.
                 range = null,
@@ -74,7 +73,7 @@ class WebDavClient(
             .header("Depth", depth.toString())
             .method("PROPFIND", body)
             .build()
-        return execute(config, request).use { response ->
+        return execute(config, request) { response ->
             requireSuccessful(response, setOf(207))
             WebDavXmlParser.parseResources(response.body.string())
         }
@@ -100,7 +99,7 @@ class WebDavClient(
             .header("Range", "bytes=$startInclusive-$endInclusive")
             .get()
             .build()
-        return execute(config, request).use { response ->
+        return execute(config, request) { response ->
             if (response.code != 206) throw WebDavException.Protocol("WebDAV server does not support byte ranges")
             response.body.bytes()
         }
@@ -115,7 +114,7 @@ class WebDavClient(
      */
     suspend fun readAll(config: ThirdPartySourceConfig, pathSegments: List<String>): ByteArray {
         val request = request(config, pathSegments).get().build()
-        return execute(config, request).use { response ->
+        return execute(config, request) { response ->
             requireSuccessful(response, setOf(200))
             response.body.bytes()
         }
@@ -138,7 +137,7 @@ class WebDavClient(
     ): String? {
         val builder = request(config, pathSegments).put(body)
         if (!overwrite) builder.header("If-None-Match", "*")
-        return execute(config, builder.build()).use { response ->
+        return execute(config, builder.build()) { response ->
             requireSuccessful(response, setOf(200, 201, 204))
             response.header("ETag")
         }
@@ -164,7 +163,7 @@ class WebDavClient(
             .header("Overwrite", if (overwrite) "T" else "F")
             .method("MOVE", EMPTY_BODY)
             .build()
-        execute(config, request).use { response -> requireSuccessful(response, setOf(201, 204)) }
+        execute(config, request) { response -> requireSuccessful(response, setOf(201, 204)) }
     }
 
     /**
@@ -175,7 +174,7 @@ class WebDavClient(
      */
     suspend fun makeCollection(config: ThirdPartySourceConfig, pathSegments: List<String>) {
         val request = request(config, pathSegments).method("MKCOL", EMPTY_BODY).build()
-        execute(config, request).use { response -> requireSuccessful(response, setOf(201, 405)) }
+        execute(config, request) { response -> requireSuccessful(response, setOf(201, 405)) }
     }
 
     /**
@@ -186,7 +185,7 @@ class WebDavClient(
      */
     suspend fun delete(config: ThirdPartySourceConfig, pathSegments: List<String>) {
         val request = request(config, pathSegments).delete().build()
-        execute(config, request).use { response -> requireSuccessful(response, setOf(200, 204, 404)) }
+        execute(config, request) { response -> requireSuccessful(response, setOf(200, 204, 404)) }
     }
 
     /**
@@ -209,12 +208,14 @@ class WebDavClient(
      *
      * @param config Instance configuration.
      * @param request Built request.
-         * @return Complete HTTP URL.
+     * @param consume Response consumer that must finish body reads before returning.
+     * @return Consumer result.
      */
-    private suspend fun execute(
+    private suspend fun <T> execute(
         config: ThirdPartySourceConfig,
         request: Request,
-    ): Response = withContext(Dispatchers.IO) {
+        consume: (Response) -> T,
+    ): T = withContext(Dispatchers.IO) {
         try {
             baseClient.newBuilder()
                 .connectTimeout(config.timeoutSeconds.seconds)
@@ -223,6 +224,7 @@ class WebDavClient(
                 .build()
                 .newCall(request)
                 .execute()
+                .use(consume)
         } catch (error: InterruptedIOException) {
             throw WebDavException.Timeout(error)
         } catch (error: IOException) {
