@@ -6,6 +6,7 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
+import com.xyoye.mihon.thirdparty.archive.ProxyFileDescriptorArchiveReader
 import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import eu.kanade.tachiyomi.source.model.Page
@@ -13,7 +14,6 @@ import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.runBlocking
-import mihon.core.archive.ArchiveReader
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -61,8 +61,7 @@ private class RemoteArchivePageLoader(
 
     // Proxy callbacks must run on a dedicated thread so archive reads cannot block the main thread.
     private val callbackThread = HandlerThread("xyoye-webdav-range").apply { start() }
-    private val descriptor: ParcelFileDescriptor
-    private val reader: ArchiveReader
+    private val reader: ProxyFileDescriptorArchiveReader
     private val rangeCache: RemoteRangeBlockCache
 
     // Measure the chapter initial-open budget from remote loader creation; the reader handles timeout fallback to the next source.
@@ -79,23 +78,25 @@ private class RemoteArchivePageLoader(
             client.readRange(requestConfig, chapter.pathSegments, start, end)
         }
         val storageManager = context.getSystemService(StorageManager::class.java)
-        descriptor = storageManager.openProxyFileDescriptor(
-            ParcelFileDescriptor.MODE_READ_ONLY,
-            object : ProxyFileDescriptorCallback() {
-                override fun onGetSize() = size
+        // On proxy-file failure, regular reads return catchable I/O errors, while mmap escalates page faults to SIGBUS.
+        reader = ProxyFileDescriptorArchiveReader {
+            storageManager.openProxyFileDescriptor(
+                ParcelFileDescriptor.MODE_READ_ONLY,
+                object : ProxyFileDescriptorCallback() {
+                    override fun onGetSize() = size
 
-                override fun onRead(offset: Long, requestedSize: Int, data: ByteArray): Int {
-                    if (offset >= size) return 0
-                    val bytes = runBlocking { rangeCache.read(offset, requestedSize) }
-                    bytes.copyInto(data)
-                    return bytes.size
-                }
+                    override fun onRead(offset: Long, requestedSize: Int, data: ByteArray): Int {
+                        if (offset >= size) return 0
+                        val bytes = runBlocking { rangeCache.read(offset, requestedSize) }
+                        bytes.copyInto(data)
+                        return bytes.size
+                    }
 
-                override fun onRelease() = Unit
-            },
-            Handler(callbackThread.looper),
-        )
-        reader = ArchiveReader(descriptor)
+                    override fun onRelease() = Unit
+                },
+                Handler(callbackThread.looper),
+            )
+        }
     }
 
     override suspend fun getPages(): List<ReaderPage> = reader.useEntries { entries ->
@@ -114,7 +115,6 @@ private class RemoteArchivePageLoader(
     override fun recycle() {
         super.recycle()
         reader.close()
-        descriptor.close()
         callbackThread.quitSafely()
     }
 }
