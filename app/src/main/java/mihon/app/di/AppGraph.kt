@@ -1,6 +1,8 @@
 package mihon.app.di
 
 import android.content.Context
+import com.xyoye.mihon.thirdparty.config.ThirdPartyCredentialStore
+import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
@@ -93,6 +95,8 @@ interface AppGraph : ViewModelGraph {
     val privacyPreferences: PrivacyPreferences
     val securityPreferences: SecurityPreferences
     val downloadPreferences: DownloadPreferences
+    val thirdPartySourcePreferences: ThirdPartySourcePreferences
+    val thirdPartyCredentialStore: ThirdPartyCredentialStore
 
     val crashLogUtil: CrashLogUtil
 
