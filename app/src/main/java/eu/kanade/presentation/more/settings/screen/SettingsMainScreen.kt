@@ -25,6 +25,7 @@ import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.thirdparty.ui.ThirdPartySourceSettingsScreen
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -194,6 +195,12 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_downloads_summary,
             icon = MaterialSymbols.Rounded.Download,
             screen = SettingsDownloadScreen,
+        ),
+        Item(
+            titleRes = MR.strings.xyoye_third_party_sources,
+            subtitleRes = MR.strings.xyoye_third_party_sources_summary,
+            icon = MaterialSymbols.Rounded.Storage,
+            screen = ThirdPartySourceSettingsScreen,
         ),
         Item(
             titleRes = MR.strings.pref_category_tracking,

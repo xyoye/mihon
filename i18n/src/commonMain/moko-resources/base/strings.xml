@@ -1093,4 +1093,17 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+    <string name="xyoye_third_party_sources">Third-party content sources</string>
+    <string name="xyoye_third_party_sources_summary">Read and sync chapters with WebDAV and future remote sources</string>
+    <string name="xyoye_source_name">Source name</string>
+    <string name="xyoye_webdav_url">WebDAV root URL</string>
+    <string name="xyoye_username">Username</string>
+    <string name="xyoye_password">Password</string>
+    <string name="xyoye_timeout_seconds">Timeout in seconds (3–120)</string>
+    <string name="xyoye_test_connection">Test connection</string>
+    <string name="xyoye_connection_success">Connection successful</string>
+    <string name="xyoye_connection_failed">Connection failed</string>
+    <string name="xyoye_enabled">Enabled</string>
+    <string name="xyoye_saved">Saved</string>
+    <string name="xyoye_invalid_config">Enter a valid name, URL, username, and timeout</string>
 </resources>

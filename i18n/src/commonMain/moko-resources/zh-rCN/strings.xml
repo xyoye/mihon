@@ -960,4 +960,17 @@
     <string name="follow_language">跟随系统语言</string>
     <string name="time_24_hours">24小时</string>
     <string name="time_12_hours">12小时</string>
+    <string name="xyoye_third_party_sources">第三方内容源</string>
+    <string name="xyoye_third_party_sources_summary">通过 WebDAV 和后续远程来源读取、同步章节</string>
+    <string name="xyoye_source_name">来源名称</string>
+    <string name="xyoye_webdav_url">WebDAV 根地址</string>
+    <string name="xyoye_username">用户名</string>
+    <string name="xyoye_password">密码</string>
+    <string name="xyoye_timeout_seconds">超时秒数（3–120）</string>
+    <string name="xyoye_test_connection">测试连接</string>
+    <string name="xyoye_connection_success">连接成功</string>
+    <string name="xyoye_connection_failed">连接失败</string>
+    <string name="xyoye_enabled">启用</string>
+    <string name="xyoye_saved">已保存</string>
+    <string name="xyoye_invalid_config">请输入有效的名称、地址、用户名和超时</string>
 </resources>
