@@ -1,20 +1,28 @@
 package com.xyoye.mihon.thirdparty.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -30,10 +38,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.launch
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 
@@ -48,11 +62,38 @@ data object ThirdPartyTransferScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<ThirdPartyTransferViewModel>()
         val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+        val sections = remember(tasks) {
+            tasks.groupBy { task -> TransferSection(task.direction, task.thirdPartySourceName) }
+        }
         Scaffold(
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.xyoye_third_party_transfer),
                     navigateUp = navigator::pop,
+                    actions = {
+                        if (tasks.isNotEmpty()) {
+                            AppBarActions(
+                                listOf(
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_resume),
+                                        onClick = viewModel::resume,
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_pause),
+                                        onClick = viewModel::pause,
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_cancel_all),
+                                        onClick = viewModel::cancelAll,
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.xyoye_clear_finished_transfers),
+                                        onClick = viewModel::clearFinished,
+                                    ),
+                                ),
+                            )
+                        }
+                    },
                 )
             },
         ) { contentPadding ->
@@ -64,27 +105,18 @@ data object ThirdPartyTransferScreen : Screen() {
                 return@Scaffold
             }
             LazyColumn(contentPadding = contentPadding) {
-                items(tasks, key = ThirdPartyTransferTask::id) { task ->
-                    ThirdPartyTransferItem(
-                        task = task,
-                        onCancel = { viewModel.cancel(task.id) },
-                        onRetry = { viewModel.retry(task.id) },
-                    )
-                }
-                item {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    ) {
-                        TextButton(onClick = viewModel::resume) {
-                            Text(stringResource(MR.strings.action_resume))
-                        }
-                        TextButton(onClick = viewModel::pause) {
-                            Text(stringResource(MR.strings.action_pause))
-                        }
-                        TextButton(onClick = viewModel::clearFinished) {
-                            Text(stringResource(MR.strings.xyoye_clear_finished_transfers))
-                        }
+                sections.forEach { (section, sectionTasks) ->
+                    item(key = "section-${section.direction}-${section.sourceName}") {
+                        val direction = transferDirectionText(section.direction)
+                        val sourceName = section.sourceName ?: stringResource(MR.strings.xyoye_waiting_source)
+                        ListGroupHeader(text = "$direction · $sourceName (${sectionTasks.size})")
+                    }
+                    items(sectionTasks, key = ThirdPartyTransferTask::id) { task ->
+                        ThirdPartyTransferItem(
+                            task = task,
+                            onCancel = { viewModel.cancel(task.id) },
+                            onRetry = { viewModel.retry(task.id) },
+                        )
                     }
                 }
             }
@@ -99,34 +131,137 @@ private fun ThirdPartyTransferItem(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(task.chapterName) },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val direction = if (task.direction == ThirdPartyTransferDirection.UPLOAD) {
-                    stringResource(MR.strings.xyoye_transfer_upload)
-                } else {
-                    stringResource(MR.strings.xyoye_transfer_download)
-                }
-                Text("$direction · ${task.thirdPartySourceName ?: stringResource(MR.strings.xyoye_waiting_source)}")
-                Text(transferStateText(task.state))
-                if (task.progressTotal > 0L) {
-                    LinearProgressIndicator(
-                        progress = { task.progressCurrent.toFloat() / task.progressTotal.toFloat() },
-                        modifier = Modifier.fillMaxWidth(),
+    val fraction = if (task.progressTotal > 0L) {
+        task.progressCurrent.toFloat() / task.progressTotal.toFloat()
+    } else {
+        0f
+    }
+    val animatedProgress by animateFloatAsState(fraction, label = "third-party-transfer-progress")
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(
+                        start = MaterialTheme.padding.medium,
+                        top = MaterialTheme.padding.small,
+                        bottom = MaterialTheme.padding.small,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    Text(
+                        text = task.mangaTitle,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (task.progressTotal > 0L) {
+                        Text(
+                            text = "${(fraction * 100).toInt().coerceIn(0, 100)}%",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
+                Text(
+                    text = task.chapterName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = transferStateText(task.state),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = MaterialTheme.padding.extraSmall),
+                )
             }
-        },
-        trailingContent = {
-            if (task.state in RETRYABLE_STATES) {
-                TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
-            } else if (!task.isTerminal()) {
-                TextButton(onClick = onCancel) { Text(stringResource(MR.strings.action_cancel)) }
-            }
-        },
-    )
+            ThirdPartyTransferItemMenu(
+                canCancel = !task.isTerminal(),
+                canRetry = task.state in RETRYABLE_STATES,
+                onCancel = onCancel,
+                onRetry = onRetry,
+            )
+        }
+    }
 }
+
+/**
+ * Displays cancelled or retested operations available for transmissions.
+ *
+ * @param canCancel Whether to show cancellation.
+ * @param canRetry Whether to show retesting.
+ * @param onCancel Cancel taskback.
+ * @param onRetry Retry Task Back.
+ */
+@Composable
+private fun ThirdPartyTransferItemMenu(
+    canCancel: Boolean,
+    canRetry: Boolean,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    if (!canCancel && !canRetry) return
+    var expanded by remember { mutableStateOf(false) }
+    val closeMenu = { expanded = false }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.MoreVert,
+                contentDescription = stringResource(MR.strings.action_menu),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = closeMenu) {
+            if (canRetry) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_retry)) },
+                    onClick = {
+                        closeMenu()
+                        onRetry()
+                    },
+                )
+            }
+            if (canCancel) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_cancel)) },
+                    onClick = {
+                        closeMenu()
+                        onCancel()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Returns to localized text cases in the transmission direction. */
+@Composable
+private fun transferDirectionText(direction: ThirdPartyTransferDirection): String {
+    return if (direction == ThirdPartyTransferDirection.UPLOAD) {
+        stringResource(MR.strings.xyoye_transfer_upload)
+    } else {
+        stringResource(MR.strings.xyoye_transfer_download)
+    }
+}
+
+/**
+ * author: xyoye1997@outlook.com
+ * time  : 2026/12/08
+ * desc  : Stable key for grouping third-party transfer rows by direction and source.
+ */
+private data class TransferSection(
+    // Transfer Data Direction.
+    val direction: ThirdPartyTransferDirection,
+    // Third Party instance Name, may be empty before downloading a match.
+    val sourceName: String?,
+)
 
 /** Converts the internal state to a user file. */
 @Composable
@@ -173,6 +308,11 @@ class ThirdPartyTransferViewModel(
     /** Cancels the assignment. */
     fun cancel(taskId: String) {
         viewModelScope.launch { manager.cancel(taskId) }
+    }
+
+    /** Cancel all open tasks. */
+    fun cancelAll() {
+        viewModelScope.launch { manager.cancelAll() }
     }
 
     /** Try again to specify a task. */

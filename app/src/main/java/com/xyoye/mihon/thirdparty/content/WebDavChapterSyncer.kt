@@ -13,6 +13,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.cache.ChapterCache
+import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
@@ -26,6 +27,7 @@ import okio.source
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -42,6 +44,7 @@ class WebDavChapterSyncer(
     private val context: Context,
     private val preferences: ThirdPartySourcePreferences,
     private val downloadProvider: DownloadProvider,
+    private val downloadCache: DownloadCache,
     private val chapterCache: ChapterCache,
     private val webDavClient: WebDavClient,
 ) {
@@ -52,6 +55,9 @@ class WebDavChapterSyncer(
      * @param manga Manga information.
      * @param chapter Chapter information.
      * @param source Plugin source.
+     * @param overwriteExisting Whether to overwrite the same-name chapter on the third-party source.
+     * @param migrateToLocalAfterSuccess Whether to retain the generated archive as a final local download after success.
+     * @param onProgress Transfer progress callback.
      * @return Synchronization result.
      */
     suspend fun sync(
@@ -59,6 +65,8 @@ class WebDavChapterSyncer(
         manga: Manga,
         chapter: Chapter,
         source: Source,
+        overwriteExisting: Boolean = false,
+        migrateToLocalAfterSuccess: Boolean = false,
         onProgress: (ThirdPartyTransferProgress) -> Unit = {},
     ): ChapterSyncResult {
         val config = preferences.settings.get().instances.firstOrNull { it.id == sourceId && it.enabled }
@@ -74,12 +82,24 @@ class WebDavChapterSyncer(
         } catch (_: WebDavException.NotFound) {
             false
         }
-        if (exists) {
+        if (exists && !overwriteExisting) {
             val remote = webDavClient.propFind(config, destination, depth = 0).firstOrNull()
-            return if ((remote?.contentLength ?: 0L) > 0L) {
-                ChapterSyncResult.Skipped
-            } else {
-                ChapterSyncResult.Failed("invalid_existing_content")
+            if ((remote?.contentLength ?: 0L) <= 0L) {
+                return ChapterSyncResult.Failed("invalid_existing_content")
+            }
+            if (!migrateToLocalAfterSuccess) {
+                return ChapterSyncResult.Skipped
+            }
+            // If another device publishes the remote chapter after scanning, still complete the requested local migration without overwriting it.
+            val archive = withContext(Dispatchers.IO) { buildArchive(manga, chapter, source, onProgress) }
+                ?: return ChapterSyncResult.Failed("content_unavailable")
+            return try {
+                publishLocalDownload(archive, manga, chapter, source)
+                ChapterSyncResult.Success
+            } catch (error: Exception) {
+                ChapterSyncResult.Failed(error.javaClass.simpleName)
+            } finally {
+                archive.delete()
             }
         }
 
@@ -92,17 +112,61 @@ class WebDavChapterSyncer(
             ensureCollections(config, listOf(".mihon", "staging"))
             webDavClient.put(config, staging, archive.asRequestBody(onProgress), overwrite = false)
             onProgress(ThirdPartyTransferProgress(ThirdPartyTransferState.VERIFYING))
-            webDavClient.move(config, staging, destination, overwrite = false)
+            webDavClient.move(config, staging, destination, overwrite = overwriteExisting)
+            if (migrateToLocalAfterSuccess) {
+                publishLocalDownload(archive, manga, chapter, source)
+            }
             ChapterSyncResult.Success
         } catch (error: WebDavException.Protocol) {
-                // Only a same-name MOVE race may degrade to skipped after the final target is revalidated.
             runCatching { webDavClient.delete(config, staging) }
-            ChapterSyncResult.Skipped
+            // Treat a concurrent same-name MOVE conflict as skipped in default mode; expose protocol failures to the user in overwrite mode.
+            if (overwriteExisting) {
+                ChapterSyncResult.Failed(error.javaClass.simpleName)
+            } else {
+                ChapterSyncResult.Skipped
+            }
         } catch (error: Exception) {
             runCatching { webDavClient.delete(config, staging) }
             ChapterSyncResult.Failed(error.javaClass.simpleName)
         } finally {
             archive.delete()
+        }
+    }
+
+    /**
+     * Publishes a complete generated CBZ atomically into Mihon's download directory and updates the download cache.
+     *
+     * @param archive Completed provisional CBZ.
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param source Plugin source.
+     */
+    private suspend fun publishLocalDownload(
+        archive: File,
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+    ) {
+        val mangaDir = downloadProvider.getMangaDir(manga.title, source).getOrThrow()
+        val chapterName = downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)
+        val existing = mangaDir.findFile(chapterName) ?: mangaDir.findFile("$chapterName.cbz")
+        if (existing != null) {
+            downloadCache.addChapter(chapterName, mangaDir, manga)
+            return
+        }
+        val temporaryName = "$chapterName.cbz.part"
+        mangaDir.findFile(temporaryName)?.delete()
+        val temporary = mangaDir.createFile(temporaryName)
+            ?: throw IOException("Unable to create temporary local CBZ")
+        try {
+            archive.inputStream().use { input -> temporary.openOutputStream().use(input::copyTo) }
+            if (temporary.length() <= 0L || !temporary.renameTo("$chapterName.cbz")) {
+                throw IOException("Unable to publish local CBZ")
+            }
+            downloadCache.addChapter(chapterName, mangaDir, manga)
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
         }
     }
 

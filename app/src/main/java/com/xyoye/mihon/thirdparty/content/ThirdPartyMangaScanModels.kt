@@ -12,6 +12,8 @@ data class ThirdPartyMangaScanSnapshot(
     val hasEnabledSources: Boolean = false,
     // Chapter IDs matched by any enabled instance.
     val matchedChapterIds: Set<Long> = emptySet(),
+    // Chapter IDs matched by each instance, used to calculate pending counts in the sync dialog.
+    val matchedChapterIdsBySourceId: Map<String, Set<Long>> = emptyMap(),
     // Number of third-party instances that failed during this scan; zero for a cached snapshot.
     val failedSourceCount: Int = 0,
 )

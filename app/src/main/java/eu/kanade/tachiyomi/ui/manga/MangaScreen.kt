@@ -214,24 +214,36 @@ class MangaScreen(
         syncChapters?.let { chapters ->
             val settings = graph.thirdPartySourcePreferences.settings.get().normalized()
             val instances = settings.instances.filter { it.enabled }
+            val selectedChapterIds = chapters.mapTo(HashSet(), Chapter::id)
+            val downloadedChapterIds = successState.chapters
+                .filterIsInstance<ChapterList.Item>()
+                .filter { it.isDownloaded && it.id in selectedChapterIds }
+                .mapTo(HashSet()) { it.id }
             SyncTargetDialog(
                 instances = instances,
-                initialTargetIds = settings.lastSyncTargetIds,
+                chapterIds = selectedChapterIds,
+                downloadedChapterIds = downloadedChapterIds,
+                matchedChapterIdsBySourceId = successState.thirdPartyScanSnapshot.matchedChapterIdsBySourceId,
                 initialDeleteLocal = settings.deleteLocalAfterSync,
                 onDismissRequest = { syncChapters = null },
-                onConfirm = { targetIds, deleteLocal ->
+                onConfirm = { selection ->
                     graph.thirdPartySourcePreferences.settings.set(
                         settings.copy(
-                            lastSyncTargetIds = targetIds,
-                            deleteLocalAfterSync = deleteLocal,
+                            lastSyncTargetIds = selection.sourceIds,
+                            deleteLocalAfterSync = selection.deleteLocalAfterSuccess,
                         ),
                     )
                     scope.launch {
                         graph.thirdPartyTransferManager.enqueueUploads(
                             manga = successState.manga,
                             chapters = chapters,
-                            sourceIds = targetIds,
-                            deleteLocalAfterSuccess = deleteLocal,
+                            sourceIds = selection.sourceIds,
+                            existingChapterIdsBySourceId =
+                            successState.thirdPartyScanSnapshot.matchedChapterIdsBySourceId,
+                            downloadedChapterIds = downloadedChapterIds,
+                            overwriteExisting = selection.overwriteExisting,
+                            deleteLocalAfterSuccess = selection.deleteLocalAfterSuccess,
+                            migrateToLocalAfterSuccess = selection.migrateToLocalAfterSuccess,
                         )
                     }
                     viewModel.toggleAllSelection(false)

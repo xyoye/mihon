@@ -50,6 +50,9 @@ class ThirdPartyMangaScannerTest {
         snapshot.hasEnabledSources shouldBe true
         snapshot.failedSourceCount shouldBe 0
         snapshot.matchedChapterIds.shouldContainExactlyInAnyOrder(47L, 48L)
+        snapshot.matchedChapterIdsBySourceId[fixture.config.id]
+            .orEmpty()
+            .shouldContainExactlyInAnyOrder(47L, 48L)
         coVerify(exactly = 1) {
             fixture.webDavClient.propFind(fixture.config, listOf("Mihon", "十罪"), 1)
         }

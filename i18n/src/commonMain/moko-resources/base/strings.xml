@@ -1138,7 +1138,10 @@
     <string name="xyoye_third_party_transfer_running">Transferring chapter content</string>
     <string name="xyoye_sync_to_third_party">Sync to third-party source</string>
     <string name="xyoye_select_sync_targets">Select target sources</string>
-    <string name="xyoye_delete_local_after_sync">Delete local download after all targets succeed</string>
+    <string name="xyoye_pending_chapter_count">%d chapters to sync</string>
+    <string name="xyoye_overwrite_synced">Overwrite synced chapters</string>
+    <string name="xyoye_delete_local_after_sync">Delete local downloads after syncing</string>
+    <string name="xyoye_migrate_to_local_after_sync">Move to local downloads after syncing</string>
     <string name="xyoye_no_third_party_transfers">No third-party transfers</string>
     <string name="xyoye_clear_finished_transfers">Clear finished</string>
     <string name="xyoye_transfer_upload">Upload</string>

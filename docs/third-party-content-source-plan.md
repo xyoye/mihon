@@ -14,6 +14,7 @@ The first phase adds an extensible third-party content source framework to Mihon
 
 ## Initial product rules
 
+- Add an independent Third-Party Content Sources entry to Settings.
 - Each instance supports enable/disable, connection testing, timeout, and ordering.
 - The initial global order is local, third-party instances, cache, and plugin.
 - Long-pressing the chapter cloud button opens the diagnostic menu; chapter selection mode does not expose diagnostics.
@@ -21,12 +22,13 @@ The first phase adds an extensible third-party content source framework to Mihon
 - Available sources provide `Open once`; this choice is not persisted as a chapter override.
 - Diagnostics handle one-chapter inspection and `Open once`; formal synchronization uses the multi-selection action bar.
 - Multi-selected chapters synchronize through a dialog that shows pending counts per instance and selects the first instance
-- Provide Synchronize to third-party source in the chapter multi-selection bar, confirming target instances each time and remembering the previous selection.
+  with missing chapters by default.
 - The reader toolbar shows the actual source label before the chapter name.
 - Same-name remote content is skipped by default; the synchronization dialog can explicitly enable overwrite.
 - The first phase never deletes remote content automatically; deletion is explicit.
 - Remote CBZ streaming is disabled when the server does not support HTTP Range.
 - Each third-party source uses a 10-second initial-open budget by default; after a timeout the next source is attempted and
+  diagnostics are retained.
 
 ## Code ownership
 
@@ -145,9 +147,14 @@ Acceptance: synchronize a test chapter to WebDAV and diagnose and read the resul
 - Use an independent persistent queue for synchronization and local downloads, restoring unfinished tasks after process restart.
 - Add a Third-Party Transfer page with direction, instance, phase, progress, pause, cancel, retry, and cleanup controls.
 - Provide a global `Download from third-party sources` switch and an instance-level `Allow as download source` switch; both
+  default to enabled.
 - Try third-party instances in order. If all fail or no candidate exists, enqueue a plugin download; user cancellation does not
+  fall back.
 - Project third-party downloads into the existing queue and distinguish them with a cloud icon and `Third-party · instance`.
 - Enable `Delete local download after synchronization` only when selected chapters include local downloads, and delete only after
+  every target succeeds or is already valid.
+- Enable `Move to local downloads after synchronization` when selected chapters include content not present locally, reusing the
+  generated CBZ and publishing it atomically.
 - Use a foreground Worker and a dedicated notification channel with pause and cancel actions.
 
 Acceptance: uploads and downloads continue after leaving the page, and pause, cancellation, fallback, and process restart follow
@@ -194,6 +201,8 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | App restart | Configuration, ordering, and non-sensitive state restore correctly |
 | Multi-chapter synchronization | Shows pending counts per instance, selects the first incomplete instance, and enters the transfer queue |
 | Chapter is not locally downloaded | Reuse complete cache first, fetch missing pages from the plugin, and generate CBZ |
+| Overwrite is enabled | All selected chapters enter the queue and same-name content is explicitly replaced through WebDAV MOVE |
+| Move to local downloads | Publish remotely, atomically write the generated CBZ to the Mihon download directory, and refresh download state |
 | Third-party download succeeds | Write to the local Mihon download directory and show the cloud icon and instance name |
 | All third-party downloads fail | Enqueue a plugin download and retain failure diagnostics |
 | User cancels a third-party download | End the task without falling back to plugin download |

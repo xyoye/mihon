@@ -134,14 +134,20 @@ class ThirdPartyMangaScanner(
         failedSourceCount: Int = 0,
     ): ThirdPartyMangaScanSnapshot {
         if (context.instances.isEmpty()) return ThirdPartyMangaScanSnapshot()
-        val resourceNames = entries.values.flatMapTo(HashSet(), ThirdPartyMangaScanCacheEntry::resourceNames)
-        val matchedChapterIds = chapters.mapNotNullTo(HashSet()) { chapter ->
-            val candidates = downloadProvider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
-            chapter.id.takeIf { candidates.any(resourceNames::contains) }
+        val chapterCandidates = chapters.associate { chapter ->
+            chapter.id to downloadProvider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
+        }
+        val matchedChapterIdsBySourceId = context.instances.associate { instance ->
+            val resourceNames = entries[context.cacheKeyBySourceId.getValue(instance.id)]?.resourceNames.orEmpty()
+            val matchedIds = chapterCandidates.mapNotNullTo(HashSet()) { (chapterId, candidates) ->
+                chapterId.takeIf { candidates.any(resourceNames::contains) }
+            }
+            instance.id to matchedIds
         }
         return ThirdPartyMangaScanSnapshot(
             hasEnabledSources = true,
-            matchedChapterIds = matchedChapterIds,
+            matchedChapterIds = matchedChapterIdsBySourceId.values.flatMapTo(HashSet()) { it },
+            matchedChapterIdsBySourceId = matchedChapterIdsBySourceId,
             failedSourceCount = failedSourceCount,
         )
     }

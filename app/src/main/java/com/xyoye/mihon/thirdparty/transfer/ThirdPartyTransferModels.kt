@@ -66,7 +66,11 @@ data class ThirdPartyTransferTask(
     // Fixed target instance for uploads; current attempted instance for downloads.
     val thirdPartySourceId: String? = null,
     val thirdPartySourceName: String? = null,
+    // Whether an equivalent chapter on the third-party source may be overwritten.
+    val overwriteExisting: Boolean = false,
     val deleteLocalAfterSuccess: Boolean = false,
+    // Whether to publish the temporary CBZ as a final local download after remote synchronization succeeds.
+    val migrateToLocalAfterSuccess: Boolean = false,
     val state: ThirdPartyTransferState = ThirdPartyTransferState.QUEUED,
     val progressCurrent: Long = 0,
     val progressTotal: Long = 0,

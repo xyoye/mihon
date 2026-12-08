@@ -220,8 +220,12 @@ class MangaViewModel(
         downloadManager.queueState,
         thirdPartyTransferManager.tasks,
     ) { states, queue, thirdPartyTasks ->
-        val thirdPartyStates = thirdPartyTasks
-            .filter { it.direction == com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection.DOWNLOAD }
+        // Remove the overlay after a third-party task ends so DownloadCache's actual on-disk result owns chapter state.
+        val activeThirdPartyTasks = thirdPartyTasks.filter {
+            it.direction == com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection.DOWNLOAD &&
+                !it.isTerminal()
+        }
+        val thirdPartyStates = activeThirdPartyTasks
             .associate { task ->
                 val state = when (task.state) {
                     ThirdPartyTransferState.QUEUED -> Download.State.QUEUE
@@ -229,7 +233,6 @@ class MangaViewModel(
                     ThirdPartyTransferState.TRANSFERRING,
                     ThirdPartyTransferState.VERIFYING,
                     -> Download.State.DOWNLOADING
-                    ThirdPartyTransferState.FAILED -> Download.State.ERROR
                     else -> Download.State.NOT_DOWNLOADED
                 }
                 task.chapterId to state
@@ -237,7 +240,7 @@ class MangaViewModel(
         val queuedChapterIds = queue.mapTo(HashSet()) { it.chapter.id } + thirdPartyStates.keys
         thirdPartyStates.forEach { (chapterId, state) ->
             if (state == Download.State.DOWNLOADING) {
-                val task = thirdPartyTasks.last { it.chapterId == chapterId }
+                val task = activeThirdPartyTasks.last { it.chapterId == chapterId }
                 downloadProgress[chapterId] = if (task.progressTotal > 0) {
                     (task.progressCurrent * 100 / task.progressTotal).toInt()
                 } else {
