@@ -64,6 +64,7 @@ fun MangaChapterListItem(
     onClick: () -> Unit,
     thirdPartySourceMatched: Boolean?,
     thirdPartySourceSyncing: Boolean,
+    thirdPartySourceSyncProgress: Float?,
     thirdPartySourceEnabled: Boolean,
     onThirdPartySourceClick: () -> Unit,
     onThirdPartySourceDiagnoseClick: () -> Unit,
@@ -181,6 +182,7 @@ fun MangaChapterListItem(
                 ThirdPartyChapterCloudIcon(
                     matched = thirdPartySourceMatched,
                     syncing = thirdPartySourceSyncing,
+                    syncProgress = thirdPartySourceSyncProgress,
                     enabled = thirdPartySourceEnabled,
                     onClick = onThirdPartySourceClick,
                     onDiagnoseClick = onThirdPartySourceDiagnoseClick,

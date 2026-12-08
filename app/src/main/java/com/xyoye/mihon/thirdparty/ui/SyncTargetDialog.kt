@@ -1,10 +1,11 @@
 package com.xyoye.mihon.thirdparty.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -19,10 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
+import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -63,8 +67,12 @@ fun SyncTargetDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(MR.strings.xyoye_sync_to_third_party)) },
         text = {
-            Column {
-                Text(stringResource(MR.strings.xyoye_select_sync_targets))
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                Text(
+                    text = stringResource(MR.strings.xyoye_select_sync_targets),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 instances.forEach { instance ->
                     val instancePendingCount = pendingChapterCount(
                         chapterIds,
@@ -72,47 +80,21 @@ fun SyncTargetDialog(
                         overwriteExisting,
                     )
                     val instanceEnabled = instancePendingCount > 0
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = instance.id in selectedIds,
-                                enabled = instanceEnabled,
-                                role = Role.Checkbox,
-                                onValueChange = { checked ->
-                                    selectedIds = if (checked) {
-                                        selectedIds + instance.id
-                                    } else {
-                                        selectedIds - instance.id
-                                    }
-                                },
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = instance.id in selectedIds,
-                            onCheckedChange = null,
-                            enabled = instanceEnabled,
-                        )
-                        Text(
-                            text = instancePendingCount.toString(),
-                            color = if (instanceEnabled) {
-                                MaterialTheme.colorScheme.primary
+                    SyncTargetRow(
+                        name = instance.name,
+                        pendingCount = instancePendingCount,
+                        checked = instance.id in selectedIds,
+                        enabled = instanceEnabled,
+                        onCheckedChange = { checked ->
+                            selectedIds = if (checked) {
+                                selectedIds + instance.id
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            },
-                        )
-                        Text(
-                            text = " • ${instance.name}",
-                            color = if (instanceEnabled) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            },
-                        )
-                    }
+                                selectedIds - instance.id
+                            }
+                        },
+                    )
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall))
                 SyncOptionCheckbox(
                     label = stringResource(MR.strings.xyoye_overwrite_synced),
                     checked = overwriteExisting,
@@ -171,6 +153,52 @@ fun SyncTargetDialog(
     )
 }
 
+/** Displays a selectable synchronization target using the M3 one-line list size. */
+@Composable
+private fun SyncTargetRow(
+    name: String,
+    pendingCount: Int,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val contentColor = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = if (enabled) 1f else DISABLED_ALPHA,
+    )
+    Row(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+        Row(modifier = Modifier.weight(1f)) {
+            Text(
+                text = pendingCount.toString(),
+                color = if (enabled) MaterialTheme.colorScheme.primary else contentColor,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = " • $name",
+                color = contentColor,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
 /**
  * Displays a multi-option sync options tab.
  *
@@ -187,14 +215,23 @@ private fun SyncOptionCheckbox(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         Checkbox(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled,
-            modifier = Modifier.size(40.dp),
         )
         Text(
             text = label,
@@ -202,10 +239,10 @@ private fun SyncOptionCheckbox(
                 MaterialTheme.colorScheme.onSurface
             } else {
                 MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = 0.38f,
+                    alpha = DISABLED_ALPHA,
                 )
             },
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

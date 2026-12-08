@@ -105,6 +105,45 @@ data class ThirdPartyTransferTask(
             ThirdPartyTransferState.SKIPPED,
         )
     }
+
+    /**
+     * Maps the current task phase and measured progress to overall chapter upload progress.
+     *
+     * @return Progress from 0 to 1 when measurable, or null when no total is available.
+     */
+    fun uploadProgressFraction(): Float? {
+        return when (state) {
+            // Queued work has not started, so avoid presenting a misleading determinate 0%.
+            ThirdPartyTransferState.QUEUED -> null
+            // Content preparation may be page-based and occupies the first 40% of overall progress.
+            ThirdPartyTransferState.PREPARING -> measuredFraction()?.times(PREPARING_PROGRESS_WEIGHT)
+            // Byte transfer maps from 40% through 95%.
+            ThirdPartyTransferState.TRANSFERRING -> measuredFraction()?.let { progress ->
+                PREPARING_PROGRESS_WEIGHT + progress * TRANSFERRING_PROGRESS_WEIGHT
+            }
+            // Remote verification is indivisible, so reserve the final 5% until completion.
+            ThirdPartyTransferState.VERIFYING -> VERIFYING_PROGRESS
+            // Terminal tasks contribute completion so a failed or completed target cannot block group progress aggregation.
+            ThirdPartyTransferState.COMPLETED,
+            ThirdPartyTransferState.SKIPPED,
+            ThirdPartyTransferState.FAILED,
+            ThirdPartyTransferState.FALLBACK_TO_PLUGIN,
+            ThirdPartyTransferState.CANCELLED,
+            -> 1f
+        }
+    }
+
+    /** Returns normalized progress within the current measurement unit. */
+    private fun measuredFraction(): Float? {
+        if (progressTotal <= 0L) return null
+        return (progressCurrent.toDouble() / progressTotal.toDouble()).toFloat().coerceIn(0f, 1f)
+    }
+
+    companion object {
+        private const val PREPARING_PROGRESS_WEIGHT = 0.4f
+        private const val TRANSFERRING_PROGRESS_WEIGHT = 0.55f
+        private const val VERIFYING_PROGRESS = 0.95f
+    }
 }
 
 /**

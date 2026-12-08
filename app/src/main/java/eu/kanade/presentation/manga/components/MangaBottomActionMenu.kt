@@ -54,6 +54,7 @@ import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.DonePrevious
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
+import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
 import mihon.icons.materialsymbols.rounded.BookmarkRemove
 import mihon.icons.materialsymbols.rounded.Cloud
@@ -170,6 +171,11 @@ fun MangaBottomActionMenu(
                     Button(
                         title = stringResource(MR.strings.xyoye_sync_to_third_party),
                         icon = MaterialSymbols.Rounded.Cloud,
+                        iconContent = {
+                            CloudUploadIcon(
+                                contentDescription = stringResource(MR.strings.xyoye_sync_to_third_party),
+                            )
+                        },
                         toConfirm = confirm[6],
                         onLongClick = { onLongClickItem(6) },
                         onClick = onSyncClicked,
@@ -193,6 +199,7 @@ fun MangaBottomActionMenu(
 private fun RowScope.Button(
     title: String,
     icon: ImageVector,
+    iconContent: (@Composable () -> Unit)? = null,
     toConfirm: Boolean,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
@@ -218,10 +225,14 @@ private fun RowScope.Button(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-            )
+            if (iconContent != null) {
+                iconContent()
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                )
+            }
             AnimatedVisibility(
                 visible = toConfirm,
                 enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
@@ -236,6 +247,29 @@ private fun RowScope.Button(
             }
         }
         content?.invoke()
+    }
+}
+
+/** Draws a cloud icon with upload semantics. */
+@Composable
+private fun CloudUploadIcon(
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.size(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.Rounded.Cloud,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(24.dp),
+        )
+        Icon(
+            imageVector = MaterialSymbols.Rounded.ArrowUpward,
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+        )
     }
 }
 

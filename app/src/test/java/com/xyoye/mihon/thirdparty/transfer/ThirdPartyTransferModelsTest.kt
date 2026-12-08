@@ -40,6 +40,30 @@ class ThirdPartyTransferModelsTest {
         task(ThirdPartyTransferState.FAILED).shouldDisplay() shouldBe true
     }
 
+    /** Maintains uncertainty about progress when queuing and temporarily unquantifiable totals are verified. */
+    @Test
+    fun returnsIndeterminateProgressWhenUploadTotalIsUnknown() {
+        uploadTask(ThirdPartyTransferState.QUEUED).uploadProgressFraction() shouldBe null
+        uploadTask(ThirdPartyTransferState.PREPARING).uploadProgressFraction() shouldBe null
+    }
+
+    /** Verifies that preparation and transfer progress map into their respective portions of total progress. */
+    @Test
+    fun mapsUploadStagesToOverallProgress() {
+        uploadTask(
+            state = ThirdPartyTransferState.PREPARING,
+            current = 5,
+            total = 10,
+        ).uploadProgressFraction() shouldBe 0.2f
+        uploadTask(
+            state = ThirdPartyTransferState.TRANSFERRING,
+            current = 5,
+            total = 10,
+        ).uploadProgressFraction() shouldBe 0.675f
+        uploadTask(ThirdPartyTransferState.VERIFYING).uploadProgressFraction() shouldBe 0.95f
+        uploadTask(ThirdPartyTransferState.COMPLETED).uploadProgressFraction() shouldBe 1f
+    }
+
     /** Creates the minimum test task for the specified state. */
     private fun task(state: ThirdPartyTransferState): ThirdPartyTransferTask {
         return ThirdPartyTransferTask(
@@ -49,6 +73,24 @@ class ThirdPartyTransferModelsTest {
             chapterId = 2L,
             chapterName = "章节",
             state = state,
+        )
+    }
+
+    /** Creates a test task to specify the upload phase and measure progress. */
+    private fun uploadTask(
+        state: ThirdPartyTransferState,
+        current: Long = 0,
+        total: Long = 0,
+    ): ThirdPartyTransferTask {
+        return ThirdPartyTransferTask(
+            direction = ThirdPartyTransferDirection.UPLOAD,
+            mangaId = 1L,
+            mangaTitle = "漫画",
+            chapterId = 2L,
+            chapterName = "章节",
+            state = state,
+            progressCurrent = current,
+            progressTotal = total,
         )
     }
 }

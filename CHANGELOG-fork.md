@@ -17,7 +17,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Add an independent third-party transfer queue, progress notifications, and task controls so uploads and downloads continue after leaving the screen.
 - Allow the existing download button to prefer enabled third-party instances, fall back to plugin download after all remote attempts fail, and identify the instance in the existing queue.
 - Allow deleting local downloads after synchronization according to actual chapter download state, or moving generated CBZ files for previously undownloaded chapters into the local download directory.
-- Show synchronization targets compactly as pending count and source name; chapter cloud icons report active synchronization and update match state immediately on success, while the transfer list omits successful or skipped tasks.
+- Show synchronization targets compactly as pending count and source name; chapter cloud icons show loading while queued and progress while running, update match state immediately on success, and omit successful or skipped tasks from the transfer list.
 
 ### Added and improved
 

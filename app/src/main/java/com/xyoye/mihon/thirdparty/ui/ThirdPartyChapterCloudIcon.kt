@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -48,6 +49,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
  *
  * @param matched Whether the chapter exists in any enabled third-party source.
  * @param syncing Whether the chapter is being synchronized to third-party sources.
+ * @param syncProgress Aggregate synchronization progress, or null while queued or temporarily indeterminate.
  * @param enabled Whether user interaction is enabled.
  * @param onClick Refresh or cancellation action.
  * @param onDiagnoseClick Opens chapter-source diagnostics.
@@ -57,6 +59,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
 fun ThirdPartyChapterCloudIcon(
     matched: Boolean,
     syncing: Boolean,
+    syncProgress: Float?,
     enabled: Boolean,
     onClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
@@ -92,14 +95,18 @@ fun ThirdPartyChapterCloudIcon(
             },
         contentAlignment = Alignment.Center,
     ) {
-        ThirdPartyCloudStatusIcon(
-            state = when {
-                syncing -> ThirdPartySourceRefreshState.REFRESHING
-                matched -> ThirdPartySourceRefreshState.COMPLETE
-                else -> ThirdPartySourceRefreshState.NOT_REFRESHED
-            },
-            modifier = if (matched || syncing) Modifier else Modifier.secondaryItemAlpha(),
-        )
+        if (syncing && syncProgress != null) {
+            ThirdPartySyncProgressIcon(progress = syncProgress)
+        } else {
+            ThirdPartyCloudStatusIcon(
+                state = when {
+                    syncing -> ThirdPartySourceRefreshState.REFRESHING
+                    matched -> ThirdPartySourceRefreshState.COMPLETE
+                    else -> ThirdPartySourceRefreshState.NOT_REFRESHED
+                },
+                modifier = if (matched || syncing) Modifier else Modifier.secondaryItemAlpha(),
+            )
+        }
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(
                 text = { Text(diagnoseDescription) },
@@ -109,6 +116,37 @@ fun ThirdPartyChapterCloudIcon(
                 },
             )
         }
+    }
+}
+
+/** Shows running chapter synchronization progress around the cloud icon. */
+@Composable
+private fun ThirdPartySyncProgressIcon(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        label = "thirdPartySyncProgress",
+    )
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier.size(30.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier.size(30.dp),
+            color = color,
+            trackColor = color.copy(alpha = 0.2f),
+            strokeWidth = 2.dp,
+        )
+        Icon(
+            imageVector = MaterialSymbols.Rounded.Cloud,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = color,
+        )
     }
 }
 

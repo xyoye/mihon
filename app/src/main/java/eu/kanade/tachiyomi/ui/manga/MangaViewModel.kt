@@ -19,6 +19,7 @@ import com.xyoye.mihon.thirdparty.content.withMatchedChapter
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -270,14 +271,36 @@ class MangaViewModel(
         states.filterKeys { it in queuedChapterIds } + thirdPartyStates
     }
 
-    // Show uploading chapters independently from scan results so users can see that synchronization has started.
-    private val thirdPartySyncingChapterIds = thirdPartyTransferManager.tasks
+    // Show upload state independently from scan results and aggregate progress across all targets for the same chapter.
+    private val thirdPartyUploadUiState = thirdPartyTransferManager.tasks
         .map { tasks ->
-            tasks.filterTo(HashSet()) { task ->
+            val activeTasks = tasks.filter { task ->
                 task.mangaId == mangaId &&
                     task.direction == ThirdPartyTransferDirection.UPLOAD &&
                     !task.isTerminal()
-            }.mapTo(HashSet()) { it.chapterId }
+            }
+            val activeGroupIds = activeTasks.mapTo(HashSet()) { it.groupId }
+            val progressByChapterId = tasks
+                .filter { task ->
+                    task.mangaId == mangaId &&
+                        task.direction == ThirdPartyTransferDirection.UPLOAD &&
+                        task.groupId in activeGroupIds
+                }
+                .groupBy(ThirdPartyTransferTask::chapterId)
+                .mapNotNull { (chapterId, chapterTasks) ->
+                    val taskProgress = chapterTasks.map(ThirdPartyTransferTask::uploadProgressFraction)
+                    // Keep chapter progress indeterminate while any active target lacks a calculable total.
+                    val progress = taskProgress.takeIf { values -> values.all { it != null } }
+                        ?.filterNotNull()
+                        ?.average()
+                        ?.toFloat()
+                    progress?.let { chapterId to it }
+                }
+                .toMap()
+            ThirdPartyUploadUiState(
+                syncingChapterIds = activeTasks.mapTo(HashSet()) { it.chapterId },
+                progressByChapterId = progressByChapterId,
+            )
         }
         .distinctUntilChanged()
 
@@ -338,7 +361,7 @@ class MangaViewModel(
         combine(
             selectedChapterIds,
             queuedDownloadStates.pausedWhileUnsubscribed(),
-            thirdPartySyncingChapterIds,
+            thirdPartyUploadUiState,
             ::Triple,
         ),
         combine(
@@ -351,7 +374,7 @@ class MangaViewModel(
             mangaAndChapters,
             (availableScanlators, excludedScanlators),
             (trackingCount, hasLoggedInTrackers),
-            (selectedIds, downloads, syncingChapterIds),
+            (selectedIds, downloads, uploadUiState),
             (dialog, isRefreshingData, thirdPartyScanState),
         ->
         State.Success(
@@ -373,7 +396,8 @@ class MangaViewModel(
             hasLoggedInTrackers = hasLoggedInTrackers,
             isRefreshingData = isRefreshingData,
             thirdPartyScanSnapshot = thirdPartyScanState.first,
-            thirdPartySyncingChapterIds = syncingChapterIds,
+            thirdPartySyncingChapterIds = uploadUiState.syncingChapterIds,
+            thirdPartySyncProgressByChapterId = uploadUiState.progressByChapterId,
             thirdPartySourceRefreshState = thirdPartyScanState.second,
             dialog = dialog,
             hideMissingChapters = hideMissingChapters,
@@ -1313,6 +1337,7 @@ class MangaViewModel(
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
             val thirdPartySyncingChapterIds: Set<Long> = emptySet(),
+            val thirdPartySyncProgressByChapterId: Map<Long, Float> = emptyMap(),
         ) : State {
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
@@ -1399,6 +1424,18 @@ class MangaViewModel(
 private val SUCCESSFUL_UPLOAD_STATES = setOf(
     ThirdPartyTransferState.COMPLETED,
     ThirdPartyTransferState.SKIPPED,
+)
+
+/**
+ * author: xyoye1997@outlook.com
+ * time  : 2026/12/08
+ * desc  : Chapter upload state and determinate progress consumed by manga details.
+ */
+private data class ThirdPartyUploadUiState(
+    // Chapter IDs with unfinished upload targets.
+    val syncingChapterIds: Set<Long>,
+    // Aggregate chapter progress for targets with calculable totals.
+    val progressByChapterId: Map<Long, Float>,
 )
 
 @Immutable
