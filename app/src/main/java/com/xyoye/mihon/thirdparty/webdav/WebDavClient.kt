@@ -279,7 +279,10 @@ class WebDavClient(
             401, 403 -> throw WebDavException.Authentication()
             404 -> throw WebDavException.NotFound()
             in 500..599 -> throw WebDavException.Server(response.code)
-            else -> throw WebDavException.Protocol("Unexpected WebDAV status ${response.code}")
+            else -> throw WebDavException.Protocol(
+                message = "Unexpected WebDAV status ${response.code}",
+                statusCode = response.code,
+            )
         }
     }
 

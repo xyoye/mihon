@@ -89,6 +89,24 @@ class ThirdPartyMangaScannerTest {
 
         snapshot.matchedChapterIds shouldBe setOf(47L)
         snapshot.failedSourceCount shouldBe 1
+        snapshot.failedSourceIds shouldBe setOf(fixture.config.id)
+    }
+
+    /** Verifies that successful instances replace tentative matches while failed instances retain them for later confirmation. */
+    @Test
+    fun reconcilesTemporaryUploadMatchesWithScanResults() {
+        val snapshot = ThirdPartyMangaScanSnapshot(
+            failedSourceCount = 1,
+            failedSourceIds = setOf("dav-failed"),
+        )
+        val confirmedMatches = mapOf(
+            "dav-success" to setOf(47L),
+            "dav-failed" to setOf(48L),
+        )
+
+        snapshot.reconcileConfirmedMatches(confirmedMatches) shouldBe mapOf(
+            "dav-failed" to setOf(48L),
+        )
     }
 
     /** Verifies that scan cancellation propagates and does not overwrite the latest successful cache. */

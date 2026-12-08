@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -76,15 +77,25 @@ class WebDavChapterSyncer(
         val fileName = "${downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)}.cbz"
         val destination = listOf(sourceDir, mangaDir, fileName)
 
-        // Recheck the target before publication so concurrent writes between diagnosis and synchronization cannot be overwritten.
-        val exists = try {
-            webDavClient.propFind(config, destination, depth = 0).isNotEmpty()
-        } catch (_: WebDavException.NotFound) {
-            false
+        // Validate the user-configured root before fetching an entire plugin chapter.
+        try {
+            webDavClient.propFind(config, emptyList(), depth = 0)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return ChapterSyncResult.Failed(error.toFailureReason(isRootRequest = true))
         }
-        if (exists && !overwriteExisting) {
-            val remote = webDavClient.propFind(config, destination, depth = 0).firstOrNull()
-            if ((remote?.contentLength ?: 0L) <= 0L) {
+
+        // Recheck the target before publication so concurrent writes between diagnosis and synchronization cannot be overwritten.
+        val existing = try {
+            findRemoteResource(config, destination)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return ChapterSyncResult.Failed(error.toFailureReason())
+        }
+        if (existing != null && !overwriteExisting) {
+            if ((existing.contentLength ?: 0L) <= 0L) {
                 return ChapterSyncResult.Failed("invalid_existing_content")
             }
             if (!migrateToLocalAfterSuccess) {
@@ -112,24 +123,76 @@ class WebDavChapterSyncer(
             ensureCollections(config, listOf(".mihon", "staging"))
             webDavClient.put(config, staging, archive.asRequestBody(onProgress), overwrite = false)
             onProgress(ThirdPartyTransferProgress(ThirdPartyTransferState.VERIFYING))
-            webDavClient.move(config, staging, destination, overwrite = overwriteExisting)
+            try {
+                webDavClient.move(config, staging, destination, overwrite = overwriteExisting)
+            } catch (error: WebDavException.Protocol) {
+                // Only a same-name MOVE race may degrade to skipped after the final target is revalidated.
+                val isMoveConflict = error.statusCode?.let(MOVE_CONFLICT_STATUS_CODES::contains) == true
+                if (overwriteExisting || !isMoveConflict) throw error
+                val remote = findRemoteResource(config, destination)
+                    ?: return ChapterSyncResult.Failed(error.toFailureReason())
+                if ((remote.contentLength ?: 0L) <= 0L) {
+                    return ChapterSyncResult.Failed("invalid_existing_content")
+                }
+                if (migrateToLocalAfterSuccess) {
+                    publishLocalDownload(archive, manga, chapter, source)
+                    return ChapterSyncResult.Success
+                }
+                return ChapterSyncResult.Skipped
+            }
+
+            // After MOVE, require a non-zero final file instead of trusting the response status alone.
+            val published = findRemoteResource(config, destination)
+                ?: return ChapterSyncResult.Failed("published_content_missing")
+            if ((published.contentLength ?: 0L) <= 0L) {
+                return ChapterSyncResult.Failed("invalid_published_content")
+            }
             if (migrateToLocalAfterSuccess) {
                 publishLocalDownload(archive, manga, chapter, source)
             }
             ChapterSyncResult.Success
-        } catch (error: WebDavException.Protocol) {
-            runCatching { webDavClient.delete(config, staging) }
-            // Treat a concurrent same-name MOVE conflict as skipped in default mode; expose protocol failures to the user in overwrite mode.
-            if (overwriteExisting) {
-                ChapterSyncResult.Failed(error.javaClass.simpleName)
-            } else {
-                ChapterSyncResult.Skipped
-            }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            runCatching { webDavClient.delete(config, staging) }
-            ChapterSyncResult.Failed(error.javaClass.simpleName)
+            ChapterSyncResult.Failed(error.toFailureReason())
         } finally {
+            // A successful MOVE already removes staging; otherwise cleanup is best-effort and must not replace the task result.
+            runCatching { webDavClient.delete(config, staging) }
             archive.delete()
+        }
+    }
+
+    /**
+     * Queries a remote target, returning null only when it does not exist and propagating all other errors.
+     *
+     * @param config Third-party instance configuration.
+     * @param path Target relative path.
+     * @return The remote resource, or null when it does not exist.
+     */
+    private suspend fun findRemoteResource(
+        config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig,
+        path: List<String>,
+    ) = try {
+        webDavClient.propFind(config, path, depth = 0).firstOrNull()
+    } catch (_: WebDavException.NotFound) {
+        null
+    }
+
+    /**
+     * Converts synchronization exceptions into stable, persistable failure reasons.
+     *
+     * @param isRootRequest Whether the user-configured WebDAV root directory is being validated.
+     * @return Failure reason without addresses or credentials.
+     */
+    private fun Throwable.toFailureReason(isRootRequest: Boolean = false): String {
+        return when (this) {
+            is WebDavException.Authentication -> "webdav_authentication_failed"
+            is WebDavException.NotFound -> if (isRootRequest) "webdav_root_not_found" else "webdav_not_found"
+            is WebDavException.Timeout -> "webdav_timeout"
+            is WebDavException.Protocol -> statusCode?.let { "webdav_protocol_$it" } ?: "webdav_protocol_error"
+            is WebDavException.Server -> "webdav_server_$statusCode"
+            is WebDavException.Network -> "webdav_network_error"
+            else -> javaClass.simpleName.ifBlank { "unknown_error" }
         }
     }
 
@@ -288,6 +351,7 @@ class WebDavChapterSyncer(
 
     companion object {
         private const val UPLOAD_BUFFER_SIZE = 64L * 1024L
+        private val MOVE_CONFLICT_STATUS_CODES = setOf(409, 412)
     }
 }
 

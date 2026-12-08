@@ -36,7 +36,7 @@ sealed class WebDavException(message: String, cause: Throwable? = null) : Except
     class Authentication : WebDavException("WebDAV authentication failed")
     class NotFound : WebDavException("WebDAV resource not found")
     class Timeout(cause: Throwable) : WebDavException("WebDAV request timed out", cause)
-    class Protocol(message: String) : WebDavException(message)
+    class Protocol(message: String, val statusCode: Int? = null) : WebDavException(message)
     class Server(val statusCode: Int) : WebDavException("WebDAV server returned $statusCode")
     class Network(cause: Throwable) : WebDavException("WebDAV network request failed", cause)
 }

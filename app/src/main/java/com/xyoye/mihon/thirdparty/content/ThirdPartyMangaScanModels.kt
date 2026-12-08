@@ -16,6 +16,8 @@ data class ThirdPartyMangaScanSnapshot(
     val matchedChapterIdsBySourceId: Map<String, Set<Long>> = emptyMap(),
     // Number of third-party instances that failed during this scan; zero for a cached snapshot.
     val failedSourceCount: Int = 0,
+    // Stable keys of failed instances, used to retain tentative matches that a failed scan could not confirm.
+    val failedSourceIds: Set<String> = emptySet(),
 )
 
 /**
@@ -32,6 +34,20 @@ fun ThirdPartyMangaScanSnapshot.withMatchedChapter(sourceId: String, chapterId: 
         matchedChapterIds = matchedChapterIds + chapterId,
         matchedChapterIdsBySourceId = matchedChapterIdsBySourceId + (sourceId to sourceChapterIds),
     )
+}
+
+/**
+ * Reconciles tentative upload matches with a completed scan.
+ *
+ * Successful instances use the complete remote directory as authoritative. Failed instances retain tentative matches so a network error does not incorrectly revert the UI.
+ *
+ * @param confirmedMatches Uploaded chapter matches not yet confirmed by a successful scan.
+ * @return A snapshot retaining tentative matches only for failed instances.
+ */
+fun ThirdPartyMangaScanSnapshot.reconcileConfirmedMatches(
+    confirmedMatches: Map<String, Set<Long>>,
+): Map<String, Set<Long>> {
+    return confirmedMatches.filterKeys(failedSourceIds::contains)
 }
 
 /**

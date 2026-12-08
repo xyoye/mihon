@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import com.xyoye.mihon.thirdparty.content.reconcileConfirmedMatches
 import com.xyoye.mihon.thirdparty.content.withMatchedChapter
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
@@ -540,11 +541,7 @@ class MangaViewModel(
                 thirdPartyMangaScanner.scan(manga, chapters, source)
             }
             thirdPartyScanSnapshot.value = snapshot
-            confirmedUploadMatches.update { matches ->
-                matches.mapValues { (sourceId, chapterIds) ->
-                    chapterIds - snapshot.matchedChapterIdsBySourceId[sourceId].orEmpty()
-                }.filterValues(Set<Long>::isNotEmpty)
-            }
+            confirmedUploadMatches.update(snapshot::reconcileConfirmedMatches)
             thirdPartySourceRefreshState.value = if (snapshot.failedSourceCount > 0) {
                 ThirdPartySourceRefreshState.FAILED
             } else {

@@ -71,10 +71,13 @@ class ThirdPartyMangaScanner(
         val scannedAtMillis = System.currentTimeMillis()
         val results = context.instances.map { config ->
             async {
-                scanInstance(config, context, scannedAtMillis)
+                config.id to scanInstance(config, context, scannedAtMillis)
             }
         }.awaitAll()
-        val successfulEntries = results.mapNotNull(Result<ThirdPartyMangaScanCacheEntry>::getOrNull)
+        val successfulEntries = results.mapNotNull { (_, result) -> result.getOrNull() }
+        val failedSourceIds = results.mapNotNullTo(HashSet()) { (sourceId, result) ->
+            sourceId.takeIf { result.isFailure }
+        }
         cacheStore.merge(successfulEntries)
 
         // Preserve an instance's old cache after scan failure; replace it with the complete directory result after success.
@@ -83,7 +86,7 @@ class ThirdPartyMangaScanner(
             context = context,
             chapters = chapters,
             entries = mergedEntries,
-            failedSourceCount = results.count(Result<ThirdPartyMangaScanCacheEntry>::isFailure),
+            failedSourceIds = failedSourceIds,
         )
     }
 
@@ -131,7 +134,7 @@ class ThirdPartyMangaScanner(
         context: ScanContext,
         chapters: List<Chapter>,
         entries: Map<String, ThirdPartyMangaScanCacheEntry>,
-        failedSourceCount: Int = 0,
+        failedSourceIds: Set<String> = emptySet(),
     ): ThirdPartyMangaScanSnapshot {
         if (context.instances.isEmpty()) return ThirdPartyMangaScanSnapshot()
         val chapterCandidates = chapters.associate { chapter ->
@@ -148,7 +151,8 @@ class ThirdPartyMangaScanner(
             hasEnabledSources = true,
             matchedChapterIds = matchedChapterIdsBySourceId.values.flatMapTo(HashSet()) { it },
             matchedChapterIdsBySourceId = matchedChapterIdsBySourceId,
-            failedSourceCount = failedSourceCount,
+            failedSourceCount = failedSourceIds.size,
+            failedSourceIds = failedSourceIds,
         )
     }
 
