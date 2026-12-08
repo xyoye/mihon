@@ -224,13 +224,11 @@ class MangaScreen(
                 chapterIds = selectedChapterIds,
                 downloadedChapterIds = downloadedChapterIds,
                 matchedChapterIdsBySourceId = successState.thirdPartyScanSnapshot.matchedChapterIdsBySourceId,
-                initialDeleteLocal = settings.deleteLocalAfterSync,
                 onDismissRequest = { syncChapters = null },
                 onConfirm = { selection ->
                     graph.thirdPartySourcePreferences.settings.set(
                         settings.copy(
                             lastSyncTargetIds = selection.sourceIds,
-                            deleteLocalAfterSync = selection.deleteLocalAfterSuccess,
                         ),
                     )
                     scope.launch {

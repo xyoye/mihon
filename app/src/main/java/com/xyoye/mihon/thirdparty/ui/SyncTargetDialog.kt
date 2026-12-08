@@ -2,14 +2,19 @@ package com.xyoye.mihon.thirdparty.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.padding
@@ -36,7 +43,6 @@ import tachiyomi.presentation.core.i18n.stringResource
  * @param chapterIds The currently selected chapter ID.
  * @param downloadedChapterIds Local chapter ID downloaded.
  * @param matchedChapterIdsBySourceId Chapter IDs that match the instances.
- * @param selected Whether or not to select.
  * @param onDismissRequest Close pop-up callback.
  * @param onConfirm Synchronization-option confirmation callback.
  */
@@ -46,7 +52,6 @@ fun SyncTargetDialog(
     chapterIds: Set<Long>,
     downloadedChapterIds: Set<Long>,
     matchedChapterIdsBySourceId: Map<String, Set<Long>>,
-    initialDeleteLocal: Boolean,
     onDismissRequest: () -> Unit,
     onConfirm: (SyncTargetSelection) -> Unit,
 ) {
@@ -56,10 +61,8 @@ fun SyncTargetDialog(
     }
     val canDeleteLocal = downloadedChapterIds.isNotEmpty()
     val canMigrateToLocal = chapterIds.any { it !in downloadedChapterIds }
-    var deleteLocal by remember(initialDeleteLocal, canDeleteLocal) {
-        mutableStateOf(initialDeleteLocal && canDeleteLocal)
-    }
-    var migrateToLocal by remember(canMigrateToLocal) { mutableStateOf(false) }
+    var deleteLocal by remember { mutableStateOf(false) }
+    var migrateToLocal by remember { mutableStateOf(false) }
     val pendingCount = selectedIds.sumOf { sourceId ->
         pendingChapterCount(chapterIds, matchedChapterIdsBySourceId[sourceId].orEmpty(), overwriteExisting)
     }
@@ -67,22 +70,28 @@ fun SyncTargetDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(MR.strings.xyoye_sync_to_third_party)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
                 Text(
                     text = stringResource(MR.strings.xyoye_select_sync_targets),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge,
                 )
                 instances.forEach { instance ->
+                    val matchedChapterIds = matchedChapterIdsBySourceId[instance.id].orEmpty()
                     val instancePendingCount = pendingChapterCount(
                         chapterIds,
-                        matchedChapterIdsBySourceId[instance.id].orEmpty(),
+                        matchedChapterIds,
                         overwriteExisting,
                     )
+                    val instanceExistingCount = chapterIds.count { it in matchedChapterIds }
                     val instanceEnabled = instancePendingCount > 0
                     SyncTargetRow(
                         name = instance.name,
                         pendingCount = instancePendingCount,
+                        existingCount = instanceExistingCount.takeUnless { overwriteExisting },
                         checked = instance.id in selectedIds,
                         enabled = instanceEnabled,
                         onCheckedChange = { checked ->
@@ -95,37 +104,75 @@ fun SyncTargetDialog(
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall))
-                SyncOptionCheckbox(
-                    label = stringResource(MR.strings.xyoye_overwrite_synced),
-                    checked = overwriteExisting,
-                    enabled = true,
-                    onCheckedChange = { checked ->
-                        overwriteExisting = checked
-                        if (checked && selectedIds.isEmpty()) {
-                            instances.firstOrNull()?.let { selectedIds = setOf(it.id) }
-                        } else if (!checked) {
-                            selectedIds = selectedIds.filterTo(HashSet()) { sourceId ->
-                                pendingChapterCount(
-                                    chapterIds,
-                                    matchedChapterIdsBySourceId[sourceId].orEmpty(),
-                                    false,
-                                ) > 0
+                Text(
+                    text = stringResource(MR.strings.xyoye_sync_options),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    SyncOptionChip(
+                        label = stringResource(MR.strings.xyoye_overwrite_remote_chapters),
+                        selected = overwriteExisting,
+                        enabled = true,
+                        onClick = {
+                            val checked = !overwriteExisting
+                            overwriteExisting = checked
+                            if (checked && selectedIds.isEmpty()) {
+                                // Restores a default target that can be submitted after the overlay is turned on.
+                                instances.firstOrNull()?.let { selectedIds = setOf(it.id) }
+                            } else if (!checked) {
+                                // Removes an object without synchronizing the chapter after closing the overwrite.
+                                selectedIds = selectedIds.filterTo(HashSet()) { sourceId ->
+                                    pendingChapterCount(
+                                        chapterIds,
+                                        matchedChapterIdsBySourceId[sourceId].orEmpty(),
+                                        false,
+                                    ) > 0
+                                }
                             }
-                        }
-                    },
+                        },
+                    )
+                }
+                Text(
+                    text = stringResource(MR.strings.xyoye_local_handling_after_sync),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
                 )
-                SyncOptionCheckbox(
-                    label = stringResource(MR.strings.xyoye_delete_local_after_sync),
-                    checked = deleteLocal,
-                    enabled = canDeleteLocal,
-                    onCheckedChange = { deleteLocal = it },
-                )
-                SyncOptionCheckbox(
-                    label = stringResource(MR.strings.xyoye_migrate_to_local_after_sync),
-                    checked = migrateToLocal,
-                    enabled = canMigrateToLocal,
-                    onCheckedChange = { migrateToLocal = it },
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    SyncOptionChip(
+                        label = stringResource(MR.strings.xyoye_local_handling_none),
+                        selected = !deleteLocal && !migrateToLocal,
+                        enabled = selectedIds.isNotEmpty() && pendingCount > 0,
+                        onClick = {
+                            deleteLocal = false
+                            migrateToLocal = false
+                        },
+                    )
+                    SyncOptionChip(
+                        label = stringResource(MR.strings.xyoye_local_handling_delete),
+                        selected = deleteLocal,
+                        enabled = canDeleteLocal && selectedIds.isNotEmpty() && pendingCount > 0,
+                        onClick = {
+                            deleteLocal = true
+                            migrateToLocal = false
+                        },
+                    )
+                    SyncOptionChip(
+                        label = stringResource(MR.strings.xyoye_local_handling_keep),
+                        selected = migrateToLocal,
+                        enabled = canMigrateToLocal && selectedIds.isNotEmpty() && pendingCount > 0,
+                        onClick = {
+                            deleteLocal = false
+                            migrateToLocal = true
+                        },
+                    )
+                }
             }
         },
         confirmButton = {
@@ -142,7 +189,7 @@ fun SyncTargetDialog(
                     )
                 },
             ) {
-                Text(stringResource(MR.strings.action_add))
+                Text(stringResource(MR.strings.xyoye_action_sync))
             }
         },
         dismissButton = {
@@ -153,11 +200,21 @@ fun SyncTargetDialog(
     )
 }
 
-/** Displays a selectable synchronization target using the M3 one-line list size. */
+/**
+ * Displays an optional synchronisation target using the M3 line list size.
+ *
+ * @param name Third Party Source Name.
+ * @param pendingCount Number of chapters to be synchronized.
+ * @param existingCount The number of chapters has been synchronized and does not appear when covering remote chapters.
+ * @param checked Whether or not to select.
+ * @param enabled Whether selection is allowed.
+ * @param onCheckedChange Selected Status Change Resumes.
+ */
 @Composable
 private fun SyncTargetRow(
     name: String,
     pendingCount: Int,
+    existingCount: Int?,
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -184,16 +241,25 @@ private fun SyncTargetRow(
             onCheckedChange = null,
             enabled = enabled,
         )
-        Row(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = pendingCount.toString(),
-                color = if (enabled) MaterialTheme.colorScheme.primary else contentColor,
+                text = name,
+                color = contentColor,
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                text = " • $name",
+                text = existingCount?.let {
+                    stringResource(
+                        MR.strings.xyoye_sync_target_chapter_status,
+                        pendingCount,
+                        it,
+                    )
+                } ?: stringResource(
+                    MR.strings.xyoye_sync_target_pending_chapter_status,
+                    pendingCount,
+                ),
                 color = contentColor,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -203,48 +269,31 @@ private fun SyncTargetRow(
  * Displays a multi-option sync options tab.
  *
  * @param label Options.
- * @param checked Whether or not to select.
+ * @param selected Whether or not to select.
  * @param enabled Whether changes are allowed.
- * @param onCheckedChange Selected Status Change Resumes.
+ * @param onClick Click back.
  */
 @Composable
-private fun SyncOptionCheckbox(
+private fun SyncOptionChip(
     label: String,
-    checked: Boolean,
+    selected: Boolean,
     enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
-        Text(
-            text = label,
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = DISABLED_ALPHA,
+    FilterChip(
+        selected = selected,
+        enabled = enabled,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = {
+            if (selected) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Check,
+                    contentDescription = null,
                 )
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
+            }
+        },
+    )
 }
 
 /**

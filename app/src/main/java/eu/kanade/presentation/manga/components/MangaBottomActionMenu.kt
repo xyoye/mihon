@@ -7,6 +7,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -250,26 +255,46 @@ private fun RowScope.Button(
     }
 }
 
-/** Draws a cloud icon with upload semantics. */
+/**
+ * Draws a cloud icon with a pass state logo.
+ *
+ * @param contentDescription Accessibility description for icons.
+ * @param modifier An icon container modifier.
+ */
 @Composable
 private fun CloudUploadIcon(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Box(
-        modifier = modifier.size(24.dp),
-        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(width = 25.dp, height = 24.dp)
+            .semantics { this.contentDescription = contentDescription },
     ) {
         Icon(
             imageVector = MaterialSymbols.Rounded.Cloud,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(24.dp),
-        )
-        Icon(
-            imageVector = MaterialSymbols.Rounded.ArrowUpward,
             contentDescription = null,
-            modifier = Modifier.size(12.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .size(22.dp),
+            tint = colors.onSurfaceVariant,
         )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(14.dp)
+                .background(colors.secondary, CircleShape)
+                .border(1.dp, colors.surface, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.ArrowUpward,
+                contentDescription = null,
+                modifier = Modifier.size(11.dp),
+                tint = colors.onSecondary,
+            )
+        }
     }
 }
 

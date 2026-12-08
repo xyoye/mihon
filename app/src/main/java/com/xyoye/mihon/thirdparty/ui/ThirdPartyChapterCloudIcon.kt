@@ -95,18 +95,15 @@ fun ThirdPartyChapterCloudIcon(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (syncing && syncProgress != null) {
-            ThirdPartySyncProgressIcon(progress = syncProgress)
-        } else {
-            ThirdPartyCloudStatusIcon(
-                state = when {
-                    syncing -> ThirdPartySourceRefreshState.REFRESHING
-                    matched -> ThirdPartySourceRefreshState.COMPLETE
-                    else -> ThirdPartySourceRefreshState.NOT_REFRESHED
-                },
-                modifier = if (matched || syncing) Modifier else Modifier.secondaryItemAlpha(),
-            )
-        }
+        ThirdPartyCloudStatusIcon(
+            state = when {
+                syncing -> ThirdPartySourceRefreshState.REFRESHING
+                matched -> ThirdPartySourceRefreshState.COMPLETE
+                else -> ThirdPartySourceRefreshState.NOT_REFRESHED
+            },
+            progress = syncProgress.takeIf { syncing },
+            modifier = if (matched || syncing) Modifier else Modifier.secondaryItemAlpha(),
+        )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(
                 text = { Text(diagnoseDescription) },
@@ -116,37 +113,6 @@ fun ThirdPartyChapterCloudIcon(
                 },
             )
         }
-    }
-}
-
-/** Shows running chapter synchronization progress around the cloud icon. */
-@Composable
-private fun ThirdPartySyncProgressIcon(
-    progress: Float,
-    modifier: Modifier = Modifier,
-) {
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        label = "thirdPartySyncProgress",
-    )
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(
-        modifier = modifier.size(30.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier.size(30.dp),
-            color = color,
-            trackColor = color.copy(alpha = 0.2f),
-            strokeWidth = 2.dp,
-        )
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Cloud,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = color,
-        )
     }
 }
 
@@ -197,14 +163,20 @@ fun ThirdPartySourceRefreshAction(
  * Draws a third-party cloud icon with an optional loading, failure, or completion badge.
  *
  * @param state Current icon state.
+ * @param progress Progress value, or null for indeterminate animation.
  * @param modifier Layout modifier.
  */
 @Composable
 private fun ThirdPartyCloudStatusIcon(
     state: ThirdPartySourceRefreshState,
+    progress: Float? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress?.coerceIn(0f, 1f) ?: 0f,
+        label = "thirdPartySyncProgress",
+    )
     Box(modifier.size(width = 25.dp, height = 24.dp)) {
         Icon(
             imageVector = MaterialSymbols.Rounded.Cloud,
@@ -234,11 +206,24 @@ private fun ThirdPartyCloudStatusIcon(
                 contentAlignment = Alignment.Center,
             ) {
                 when (state) {
-                    ThirdPartySourceRefreshState.REFRESHING -> CircularProgressIndicator(
-                        modifier = Modifier.size(9.dp),
-                        color = badgeTint,
-                        strokeWidth = 1.5.dp,
-                    )
+                    ThirdPartySourceRefreshState.REFRESHING -> {
+                        // Queued work has no measurable progress, so keep the loading badge indeterminate.
+                        if (progress == null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(9.dp),
+                                color = badgeTint,
+                                strokeWidth = 1.5.dp,
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.size(9.dp),
+                                color = badgeTint,
+                                trackColor = badgeTint.copy(alpha = 0f),
+                                strokeWidth = 1.5.dp,
+                            )
+                        }
+                    }
                     ThirdPartySourceRefreshState.FAILED -> Icon(
                         imageVector = MaterialSymbols.Rounded.Error,
                         contentDescription = null,
