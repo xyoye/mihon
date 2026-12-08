@@ -19,6 +19,22 @@ data class ThirdPartyMangaScanSnapshot(
 )
 
 /**
+ * Merges a confirmed upload into the current scan snapshot.
+ *
+ * @param sourceId Third-party instance that received the upload.
+ * @param chapterId Uploaded chapter ID.
+ * @return Scan snapshot containing the new match.
+ */
+fun ThirdPartyMangaScanSnapshot.withMatchedChapter(sourceId: String, chapterId: Long): ThirdPartyMangaScanSnapshot {
+    val sourceChapterIds = matchedChapterIdsBySourceId[sourceId].orEmpty() + chapterId
+    return copy(
+        hasEnabledSources = true,
+        matchedChapterIds = matchedChapterIds + chapterId,
+        matchedChapterIdsBySourceId = matchedChapterIdsBySourceId + (sourceId to sourceChapterIds),
+    )
+}
+
+/**
  *    author: xyoye1997@outlook.com
  *    time  : 2026/12/07
  * desc  : Represents the current third-party refresh interaction state on the manga details screen.

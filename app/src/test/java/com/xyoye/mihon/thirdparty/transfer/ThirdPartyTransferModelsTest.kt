@@ -32,6 +32,14 @@ class ThirdPartyTransferModelsTest {
         ).forEach { state -> task(state).isTerminal() shouldBe true }
     }
 
+    /** Validating the end state that does not require further processing is no longer displayed and the failed task retains the retest entry. */
+    @Test
+    fun transferListHidesCompletedTasks() {
+        task(ThirdPartyTransferState.COMPLETED).shouldDisplay() shouldBe false
+        task(ThirdPartyTransferState.SKIPPED).shouldDisplay() shouldBe false
+        task(ThirdPartyTransferState.FAILED).shouldDisplay() shouldBe true
+    }
+
     /** Creates the minimum test task for the specified state. */
     private fun task(state: ThirdPartyTransferState): ThirdPartyTransferTask {
         return ThirdPartyTransferTask(

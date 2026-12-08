@@ -453,6 +453,7 @@ private fun MangaScreenSmallImpl(
                         manga = state.manga,
                         chapters = listItem,
                         thirdPartyScanSnapshot = state.thirdPartyScanSnapshot,
+                        thirdPartySyncingChapterIds = state.thirdPartySyncingChapterIds,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
@@ -690,6 +691,7 @@ fun MangaScreenLargeImpl(
                                 manga = state.manga,
                                 chapters = listItem,
                                 thirdPartyScanSnapshot = state.thirdPartyScanSnapshot,
+                                thirdPartySyncingChapterIds = state.thirdPartySyncingChapterIds,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
@@ -759,6 +761,7 @@ private fun LazyListScope.sharedChapterItems(
     manga: Manga,
     chapters: List<ChapterList>,
     thirdPartyScanSnapshot: ThirdPartyMangaScanSnapshot,
+    thirdPartySyncingChapterIds: Set<Long>,
     isAnyChapterSelected: Boolean,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
@@ -831,6 +834,7 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         null
                     },
+                    thirdPartySourceSyncing = item.id in thirdPartySyncingChapterIds,
                     thirdPartySourceEnabled = !isAnyChapterSelected,
                     onThirdPartySourceClick = { onThirdPartyChapterClicked(item.chapter) },
                     onThirdPartySourceDiagnoseClick = { onDiagnoseChapterClicked(item.chapter) },

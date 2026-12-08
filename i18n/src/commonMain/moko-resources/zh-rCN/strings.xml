@@ -1005,7 +1005,7 @@
     <string name="xyoye_third_party_transfer_running">正在传输章节内容</string>
     <string name="xyoye_sync_to_third_party">同步到第三方源</string>
     <string name="xyoye_select_sync_targets">选择目标来源</string>
-    <string name="xyoye_pending_chapter_count">待同步%d话</string>
+    <string name="xyoye_third_party_chapter_syncing">正在同步剧集到第三方源</string>
     <string name="xyoye_overwrite_synced">覆盖已同步</string>
     <string name="xyoye_delete_local_after_sync">同步后删除本地下载</string>
     <string name="xyoye_migrate_to_local_after_sync">同步后迁移至本地下载</string>

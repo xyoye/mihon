@@ -34,6 +34,22 @@ import java.io.IOException
  */
 class ThirdPartyMangaScannerTest {
 
+    /** Once a successful release has been validated, the chapter can be merged into an instance matching state with the global one. */
+    @Test
+    fun updatesChapterMatchAfterSuccessfulSync() {
+        val snapshot = ThirdPartyMangaScanSnapshot(
+            hasEnabledSources = true,
+            matchedChapterIds = setOf(46L),
+            matchedChapterIdsBySourceId = mapOf("dav-1" to setOf(46L)),
+        )
+
+        val updated = snapshot.withMatchedChapter("dav-1", 47L)
+
+        updated.matchedChapterIds.shouldContainExactlyInAnyOrder(46L, 47L)
+        updated.matchedChapterIdsBySourceId.getValue("dav-1")
+            .shouldContainExactlyInAnyOrder(46L, 47L)
+    }
+
     /** Validates a single instance to list a directory only once and filters a zero byte CBZ. */
     @Test
     fun scansMangaDirectoryOnceAndMatchesValidChapters() = runTest {

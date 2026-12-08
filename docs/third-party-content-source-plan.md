@@ -200,6 +200,8 @@ Acceptance: the worktree is clean, every commit has a clear responsibility, and 
 | Long-press chapter cloud button | Opens diagnostics for the full source chain |
 | App restart | Configuration, ordering, and non-sensitive state restore correctly |
 | Multi-chapter synchronization | Shows pending counts per instance, selects the first incomplete instance, and enters the transfer queue |
+| Chapter is synchronizing | Cloud icon shows loading and becomes synchronized without manual scanning after success |
+| Third-Party Transfer page | Completed or skipped tasks are hidden; failed, cancelled, and fallback tasks retain controls |
 | Chapter is not locally downloaded | Reuse complete cache first, fetch missing pages from the plugin, and generate CBZ |
 | Overwrite is enabled | All selected chapters enter the queue and same-name content is explicitly replaced through WebDAV MOVE |
 | Move to local downloads | Publish remotely, atomically write the generated CBZ to the Mihon download directory, and refresh download state |

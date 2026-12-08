@@ -93,6 +93,18 @@ data class ThirdPartyTransferTask(
             ThirdPartyTransferState.CANCELLED,
         )
     }
+
+    /**
+     * Determines whether the task remains visible in the transfer list.
+     *
+     * @return True while active or failed and actionable; false after terminal handling requires no further action.
+     */
+    fun shouldDisplay(): Boolean {
+        return state !in setOf(
+            ThirdPartyTransferState.COMPLETED,
+            ThirdPartyTransferState.SKIPPED,
+        )
+    }
 }
 
 /**

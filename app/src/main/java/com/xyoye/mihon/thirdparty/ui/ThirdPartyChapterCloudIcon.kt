@@ -47,6 +47,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
  * The visual style follows `CloudSyncIcon` from mihon_img_upscale; chapter rows use only the default and complete variants.
  *
  * @param matched Whether the chapter exists in any enabled third-party source.
+ * @param syncing Whether the chapter is being synchronized to third-party sources.
  * @param enabled Whether user interaction is enabled.
  * @param onClick Refresh or cancellation action.
  * @param onDiagnoseClick Opens chapter-source diagnostics.
@@ -55,6 +56,7 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
 @Composable
 fun ThirdPartyChapterCloudIcon(
     matched: Boolean,
+    syncing: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
@@ -63,10 +65,10 @@ fun ThirdPartyChapterCloudIcon(
     var isMenuExpanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val description = stringResource(
-        if (matched) {
-            MR.strings.xyoye_third_party_chapter_available
-        } else {
-            MR.strings.xyoye_open_from_third_party_sources
+        when {
+            syncing -> MR.strings.xyoye_third_party_chapter_syncing
+            matched -> MR.strings.xyoye_third_party_chapter_available
+            else -> MR.strings.xyoye_open_from_third_party_sources
         },
     )
     val diagnoseDescription = stringResource(MR.strings.xyoye_diagnose)
@@ -74,7 +76,7 @@ fun ThirdPartyChapterCloudIcon(
         modifier = modifier
             .size(IconButtonTokens.StateLayerSize)
             .combinedClickable(
-                enabled = enabled,
+                enabled = enabled && !syncing,
                 role = Role.Button,
                 indication = ripple(),
                 interactionSource = null,
@@ -91,12 +93,12 @@ fun ThirdPartyChapterCloudIcon(
         contentAlignment = Alignment.Center,
     ) {
         ThirdPartyCloudStatusIcon(
-            state = if (matched) {
-                ThirdPartySourceRefreshState.COMPLETE
-            } else {
-                ThirdPartySourceRefreshState.NOT_REFRESHED
+            state = when {
+                syncing -> ThirdPartySourceRefreshState.REFRESHING
+                matched -> ThirdPartySourceRefreshState.COMPLETE
+                else -> ThirdPartySourceRefreshState.NOT_REFRESHED
             },
-            modifier = if (matched) Modifier else Modifier.secondaryItemAlpha(),
+            modifier = if (matched || syncing) Modifier else Modifier.secondaryItemAlpha(),
         )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(

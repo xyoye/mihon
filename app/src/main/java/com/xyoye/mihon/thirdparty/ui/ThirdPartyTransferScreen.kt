@@ -62,8 +62,9 @@ data object ThirdPartyTransferScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<ThirdPartyTransferViewModel>()
         val tasks by viewModel.tasks.collectAsStateWithLifecycle()
-        val sections = remember(tasks) {
-            tasks.groupBy { task -> TransferSection(task.direction, task.thirdPartySourceName) }
+        val displayedTasks = remember(tasks) { tasks.filter(ThirdPartyTransferTask::shouldDisplay) }
+        val sections = remember(displayedTasks) {
+            displayedTasks.groupBy { task -> TransferSection(task.direction, task.thirdPartySourceName) }
         }
         Scaffold(
             topBar = {
@@ -71,7 +72,7 @@ data object ThirdPartyTransferScreen : Screen() {
                     title = stringResource(MR.strings.xyoye_third_party_transfer),
                     navigateUp = navigator::pop,
                     actions = {
-                        if (tasks.isNotEmpty()) {
+                        if (displayedTasks.isNotEmpty()) {
                             AppBarActions(
                                 listOf(
                                     AppBar.OverflowAction(
@@ -97,7 +98,7 @@ data object ThirdPartyTransferScreen : Screen() {
                 )
             },
         ) { contentPadding ->
-            if (tasks.isEmpty()) {
+            if (displayedTasks.isEmpty()) {
                 EmptyScreen(
                     stringRes = MR.strings.xyoye_no_third_party_transfers,
                     modifier = Modifier.padding(contentPadding),

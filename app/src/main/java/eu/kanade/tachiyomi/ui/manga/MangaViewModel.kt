@@ -15,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import com.xyoye.mihon.thirdparty.content.withMatchedChapter
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
 import dev.zacsweers.metro.AppScope
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -71,6 +74,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -198,6 +202,21 @@ class MangaViewModel(
     // Show persisted third-party scan cache first, then replace it with the background scan result.
     private val thirdPartyScanSnapshot = MutableStateFlow(ThirdPartyMangaScanSnapshot())
 
+    // Keep successful uploads in a confirmation overlay until a later scan matches them, preventing concurrent stale scans from overwriting the new state.
+    private val confirmedUploadMatches = MutableStateFlow(emptyMap<String, Set<Long>>())
+
+    // Manga details consumes one merged view of scan results and upload successes from this session.
+    private val effectiveThirdPartyScanSnapshot = combine(
+        thirdPartyScanSnapshot,
+        confirmedUploadMatches,
+    ) { snapshot, confirmedMatches ->
+        confirmedMatches.entries.fold(snapshot) { current, (sourceId, chapterIds) ->
+            chapterIds.fold(current) { result, chapterId ->
+                result.withMatchedChapter(sourceId, chapterId)
+            }
+        }
+    }
+
     // The toolbar cloud shows the most recent third-party refresh state for this screen.
     private val thirdPartySourceRefreshState = MutableStateFlow(ThirdPartySourceRefreshState.NOT_REFRESHED)
 
@@ -250,6 +269,17 @@ class MangaViewModel(
         }
         states.filterKeys { it in queuedChapterIds } + thirdPartyStates
     }
+
+    // Show uploading chapters independently from scan results so users can see that synchronization has started.
+    private val thirdPartySyncingChapterIds = thirdPartyTransferManager.tasks
+        .map { tasks ->
+            tasks.filterTo(HashSet()) { task ->
+                task.mangaId == mangaId &&
+                    task.direction == ThirdPartyTransferDirection.UPLOAD &&
+                    !task.isTerminal()
+            }.mapTo(HashSet()) { it.chapterId }
+        }
+        .distinctUntilChanged()
 
     private val hideMissingChapters = libraryPreferences.hideMissingChapters.get()
 
@@ -305,18 +335,23 @@ class MangaViewModel(
         mangaAndChapters,
         scanlators,
         trackers,
-        combine(selectedChapterIds, queuedDownloadStates.pausedWhileUnsubscribed(), ::Pair),
+        combine(
+            selectedChapterIds,
+            queuedDownloadStates.pausedWhileUnsubscribed(),
+            thirdPartySyncingChapterIds,
+            ::Triple,
+        ),
         combine(
             dialog,
             isRefreshingData,
-            combine(thirdPartyScanSnapshot, thirdPartySourceRefreshState, ::Pair),
+            combine(effectiveThirdPartyScanSnapshot, thirdPartySourceRefreshState, ::Pair),
             ::Triple,
         ),
     ) {
             mangaAndChapters,
             (availableScanlators, excludedScanlators),
             (trackingCount, hasLoggedInTrackers),
-            (selectedIds, downloads),
+            (selectedIds, downloads, syncingChapterIds),
             (dialog, isRefreshingData, thirdPartyScanState),
         ->
         State.Success(
@@ -338,6 +373,7 @@ class MangaViewModel(
             hasLoggedInTrackers = hasLoggedInTrackers,
             isRefreshingData = isRefreshingData,
             thirdPartyScanSnapshot = thirdPartyScanState.first,
+            thirdPartySyncingChapterIds = syncingChapterIds,
             thirdPartySourceRefreshState = thirdPartyScanState.second,
             dialog = dialog,
             hideMissingChapters = hideMissingChapters,
@@ -357,6 +393,24 @@ class MangaViewModel(
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State.Loading)
 
     init {
+        viewModelScope.launch {
+            var observedStates = thirdPartyTransferManager.tasks.value.associate { it.id to it.state }
+            thirdPartyTransferManager.tasks.collect { tasks ->
+                val successfulTasks = tasks.filter { task ->
+                    task.mangaId == mangaId &&
+                        task.direction == ThirdPartyTransferDirection.UPLOAD &&
+                        task.state in SUCCESSFUL_UPLOAD_STATES &&
+                        observedStates[task.id] !in SUCCESSFUL_UPLOAD_STATES
+                }
+                observedStates = tasks.associate { it.id to it.state }
+                successfulTasks.forEach { task ->
+                    val sourceId = task.thirdPartySourceId ?: return@forEach
+                    confirmedUploadMatches.update { matches ->
+                        matches + (sourceId to (matches[sourceId].orEmpty() + task.chapterId))
+                    }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             downloadManager.statusFlow()
                 .filter { it.manga.id == mangaId }
@@ -462,6 +516,11 @@ class MangaViewModel(
                 thirdPartyMangaScanner.scan(manga, chapters, source)
             }
             thirdPartyScanSnapshot.value = snapshot
+            confirmedUploadMatches.update { matches ->
+                matches.mapValues { (sourceId, chapterIds) ->
+                    chapterIds - snapshot.matchedChapterIdsBySourceId[sourceId].orEmpty()
+                }.filterValues(Set<Long>::isNotEmpty)
+            }
             thirdPartySourceRefreshState.value = if (snapshot.failedSourceCount > 0) {
                 ThirdPartySourceRefreshState.FAILED
             } else {
@@ -1253,6 +1312,7 @@ class MangaViewModel(
                 ThirdPartySourceRefreshState.NOT_REFRESHED,
             val dialog: Dialog? = null,
             val hideMissingChapters: Boolean = false,
+            val thirdPartySyncingChapterIds: Set<Long> = emptySet(),
         ) : State {
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
@@ -1335,6 +1395,11 @@ class MangaViewModel(
         }
     }
 }
+
+private val SUCCESSFUL_UPLOAD_STATES = setOf(
+    ThirdPartyTransferState.COMPLETED,
+    ThirdPartyTransferState.SKIPPED,
+)
 
 @Immutable
 sealed class ChapterList {

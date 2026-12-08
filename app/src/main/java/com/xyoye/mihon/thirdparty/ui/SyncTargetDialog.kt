@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -18,10 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -65,24 +66,49 @@ fun SyncTargetDialog(
             Column {
                 Text(stringResource(MR.strings.xyoye_select_sync_targets))
                 instances.forEach { instance ->
-                    Column {
-                        LabeledCheckbox(
-                            label = instance.name,
+                    val instancePendingCount = pendingChapterCount(
+                        chapterIds,
+                        matchedChapterIdsBySourceId[instance.id].orEmpty(),
+                        overwriteExisting,
+                    )
+                    val instanceEnabled = instancePendingCount > 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = instance.id in selectedIds,
+                                enabled = instanceEnabled,
+                                role = Role.Checkbox,
+                                onValueChange = { checked ->
+                                    selectedIds = if (checked) {
+                                        selectedIds + instance.id
+                                    } else {
+                                        selectedIds - instance.id
+                                    }
+                                },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
                             checked = instance.id in selectedIds,
-                            onCheckedChange = { checked ->
-                                selectedIds = if (checked) selectedIds + instance.id else selectedIds - instance.id
-                            },
-                        )
-                        val instancePendingCount = pendingChapterCount(
-                            chapterIds,
-                            matchedChapterIdsBySourceId[instance.id].orEmpty(),
-                            overwriteExisting,
+                            onCheckedChange = null,
+                            enabled = instanceEnabled,
                         )
                         Text(
-                            text = stringResource(MR.strings.xyoye_pending_chapter_count, instancePendingCount),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 48.dp, bottom = 4.dp),
+                            text = instancePendingCount.toString(),
+                            color = if (instanceEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            },
+                        )
+                        Text(
+                            text = " • ${instance.name}",
+                            color = if (instanceEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            },
                         )
                     }
                 }
@@ -95,6 +121,14 @@ fun SyncTargetDialog(
                         overwriteExisting = checked
                         if (checked && selectedIds.isEmpty()) {
                             instances.firstOrNull()?.let { selectedIds = setOf(it.id) }
+                        } else if (!checked) {
+                            selectedIds = selectedIds.filterTo(HashSet()) { sourceId ->
+                                pendingChapterCount(
+                                    chapterIds,
+                                    matchedChapterIdsBySourceId[sourceId].orEmpty(),
+                                    false,
+                                ) > 0
+                            }
                         }
                     },
                 )
