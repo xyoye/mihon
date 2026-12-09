@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import kotlin.concurrent.Volatile
 import kotlin.math.ceil
 
 /**
@@ -64,16 +65,14 @@ private class RemoteArchivePageLoader(
     private val reader: ProxyFileDescriptorArchiveReader
     private val rangeCache: RemoteRangeBlockCache
 
-    // Measure the chapter initial-open budget from remote loader creation; the reader handles timeout fallback to the next source.
-    private val deadlineNanos = System.nanoTime() + chapter.source.timeoutSeconds * 1_000_000_000L
+    // Use one total budget until initial open succeeds, then restore per-request instance timeouts for normal reading.
+    private val timeoutPolicy = RemoteReadTimeoutPolicy(chapter.source.timeoutSeconds)
 
     init {
         val size = chapter.resource.contentLength ?: throw IOException("Missing WebDAV content length")
         rangeCache = RemoteRangeBlockCache(size) { start, end ->
-            val remainingMillis = (deadlineNanos - System.nanoTime()) / 1_000_000
-            if (remainingMillis <= 0) throw IOException("WebDAV chapter opening budget exceeded")
             val requestConfig = chapter.source.copy(
-                timeoutSeconds = ceil(remainingMillis / 1000.0).toInt().coerceAtLeast(1),
+                timeoutSeconds = timeoutPolicy.requestTimeoutSeconds(),
             )
             client.readRange(requestConfig, chapter.pathSegments, start, end)
         }
@@ -99,23 +98,67 @@ private class RemoteArchivePageLoader(
         }
     }
 
-    override suspend fun getPages(): List<ReaderPage> = reader.useEntries { entries ->
-        entries
-            .filter { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
-            .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
-            .mapIndexed { index, entry ->
-                ReaderPage(index).apply {
-                    stream = { reader.getInputStream(entry.name)!! }
-                    status = Page.State.Ready
+    override suspend fun getPages(): List<ReaderPage> {
+        val pages = reader.useEntries { entries ->
+            entries
+                .filter { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
+                .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
+                .mapIndexed { index, entry ->
+                    ReaderPage(index).apply {
+                        stream = { reader.getInputStream(entry.name)!! }
+                        status = Page.State.Ready
+                    }
                 }
-            }
-            .toList()
+                .toList()
+        }
+        timeoutPolicy.completeOpening()
+        return pages
     }
 
     override fun recycle() {
         super.recycle()
         reader.close()
         callbackThread.quitSafely()
+    }
+}
+
+/**
+ * @author xyoye1997@outlook.com
+ * @time 2026/12/09
+ * @desc Separates the remote chapter's initial-open budget from normal per-request read timeouts.
+ */
+internal class RemoteReadTimeoutPolicy(
+    private val configuredTimeoutSeconds: Int,
+    private val nanoTime: () -> Long = System::nanoTime,
+) {
+    // The initial deadline applies only while creating the page list, never to later reading.
+    private val openingDeadlineNanos = nanoTime() + configuredTimeoutSeconds * NANOS_PER_SECOND
+
+    // Reads may cross IO threads, so completion of initial open must be immediately visible.
+    @Volatile
+    private var openingComplete = false
+
+    /**
+     * Gets the timeout allowed for the current Range request.
+     *
+     * @return Remaining initial budget before open completes, otherwise the instance timeout.
+     * @throws IOException When the total initial-open budget is exhausted.
+     */
+    fun requestTimeoutSeconds(): Int {
+        if (openingComplete) return configuredTimeoutSeconds
+
+        val remainingNanos = openingDeadlineNanos - nanoTime()
+        if (remainingNanos <= 0L) throw IOException("WebDAV chapter opening budget exceeded")
+        return ceil(remainingNanos / NANOS_PER_SECOND.toDouble()).toInt().coerceAtLeast(1)
+    }
+
+    /** Marks page-list creation complete so later requests no longer use the fixed initial deadline. */
+    fun completeOpening() {
+        openingComplete = true
+    }
+
+    companion object {
+        private const val NANOS_PER_SECOND = 1_000_000_000L
     }
 }
 
