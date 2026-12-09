@@ -73,7 +73,7 @@ private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit
         }
         if (item.available && item.sourceKind != ContentSourceKind.CACHE) {
             TextButton(onClick = onOpenOnce) {
-                Text(stringResource(MR.strings.xyoye_open_once))
+                Text(stringResource(MR.strings.xyoye_open))
             }
         }
     }
@@ -85,6 +85,10 @@ private fun diagnosticSummary(item: ChapterSourceDiagnostic): String {
     if (!item.available) {
         val reason = item.failureReason?.name ?: item.detail.orEmpty()
         return stringResource(MR.strings.xyoye_source_unavailable_detail, reason)
+    }
+    item.matchedResourceName?.let { resourceName ->
+        val size = item.size?.let(::formatBytes)
+        return size?.let { "$resourceName ($it)" } ?: resourceName
     }
     val format = item.format?.name
     val size = item.size?.let(::formatBytes)
@@ -99,9 +103,9 @@ private fun diagnosticSummary(item: ChapterSourceDiagnostic): String {
 /** Formats bytes into short text suitable for diagnostic presentation. */
 private fun formatBytes(bytes: Long): String {
     return when {
-        bytes >= 1024L * 1024L * 1024L -> "%.1f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
-        bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-        bytes >= 1024L -> "%.1f KB".format(bytes / 1024.0)
+        bytes >= 1024L * 1024L * 1024L -> "%.1f G".format(bytes / (1024.0 * 1024.0 * 1024.0))
+        bytes >= 1024L * 1024L -> "%.1f M".format(bytes / (1024.0 * 1024.0))
+        bytes >= 1024L -> "%.1f K".format(bytes / 1024.0)
         else -> "$bytes B"
     }
 }

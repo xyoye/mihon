@@ -981,7 +981,7 @@
     <string name="xyoye_source_plugin">插件</string>
     <string name="xyoye_chapter_source_diagnostic">章节来源诊断</string>
     <string name="xyoye_diagnose">诊断</string>
-    <string name="xyoye_open_once">打开一次</string>
+    <string name="xyoye_open">打开</string>
     <string name="xyoye_source_available">可用</string>
     <string name="xyoye_source_unavailable_detail">不可用：%s</string>
     <string name="xyoye_sync_to_source">同步到此处</string>

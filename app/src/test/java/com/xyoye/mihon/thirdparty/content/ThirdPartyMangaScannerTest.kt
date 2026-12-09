@@ -151,6 +151,7 @@ class ThirdPartyMangaScannerTest {
                 every { name } returns "第${number}话"
                 every { scanlator } returns null
                 every { url } returns "/chapter/$number"
+                every { chapterNumber } returns number.toDouble()
             }
         }
         val downloadProvider = mockk<DownloadProvider> {
@@ -164,10 +165,15 @@ class ThirdPartyMangaScannerTest {
             }
         }
         val webDavClient = mockk<WebDavClient>()
+        val indexStore = mockk<ThirdPartyMangaIndexStore> {
+            coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
+        }
         val scanner = ThirdPartyMangaScanner(
             preferences = preferences,
             cacheStore = ThirdPartyMangaScanCacheStore(preferenceStore, json),
             downloadProvider = downloadProvider,
+            chapterMatcher = ThirdPartyChapterMatcher(downloadProvider),
+            indexStore = indexStore,
             webDavClient = webDavClient,
         )
         return Fixture(scanner, webDavClient, config, manga, chapters, source)

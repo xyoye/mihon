@@ -80,6 +80,8 @@ data class ThirdPartyMangaScanCacheEntry(
     val key: String,
     // Valid chapter resource names found by the scan.
     val resourceNames: Set<String>,
+    // Manga index maintained by app uploads; older caches decode this field as empty.
+    val mangaIndex: ThirdPartyMangaIndex = ThirdPartyMangaIndex(),
     // Timestamp in milliseconds of the latest successful scan or upload confirmation.
     val scannedAtMillis: Long,
 )
@@ -97,6 +99,6 @@ data class ThirdPartyMangaScanCache(
     val entries: List<ThirdPartyMangaScanCacheEntry> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }

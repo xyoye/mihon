@@ -65,6 +65,7 @@ class ChapterSourceDiagnoser(
                 if (it.isFile) ThirdPartyContentFormat.CBZ else ThirdPartyContentFormat.IMAGE_DIRECTORY
             },
             size = localFile?.takeIf { it.isFile }?.length(),
+            matchedResourceName = localFile?.name.takeIf { localAvailable },
             failureReason = when {
                 localFile == null -> SourceFailureReason.NOT_FOUND
                 !localAvailable -> SourceFailureReason.CORRUPTED_CONTENT

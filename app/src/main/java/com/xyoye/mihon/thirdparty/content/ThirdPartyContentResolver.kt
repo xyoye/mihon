@@ -28,6 +28,8 @@ import tachiyomi.domain.manga.model.Manga
 class ThirdPartyContentResolver(
     private val preferences: ThirdPartySourcePreferences,
     private val downloadProvider: DownloadProvider,
+    private val chapterMatcher: ThirdPartyChapterMatcher,
+    private val indexStore: ThirdPartyMangaIndexStore,
     private val webDavClient: WebDavClient,
 ) {
     /**
@@ -139,6 +141,9 @@ class ThirdPartyContentResolver(
                         format = remote?.format,
                         size = remote?.resource?.contentLength,
                         failureReason = SourceFailureReason.NOT_FOUND.takeIf { remote == null },
+                        matchLevel = remote?.match?.level,
+                        matchedResourceName = remote?.match?.resourceName,
+                        matchCandidateCount = remote?.match?.candidateCount ?: 0,
                     )
                 } catch (error: WebDavException) {
                     ChapterSourceDiagnostic(
@@ -163,17 +168,21 @@ class ThirdPartyContentResolver(
     ): RemoteChapter? {
         val sourceDir = downloadProvider.getSourceDirName(source)
         val mangaDir = downloadProvider.getMangaDirName(manga.title)
-        val candidates = downloadProvider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url).toSet()
         val resources = try {
             webDavClient.propFind(config, listOf(sourceDir, mangaDir), depth = 1)
         } catch (_: WebDavException.NotFound) {
             emptyList()
         }
-        resources.firstOrNull { resource ->
-            val validCbz = resource.displayName.endsWith(".cbz", ignoreCase = true) &&
-                (resource.contentLength ?: 0L) > 0L
-            resource.displayName in candidates && (resource.isDirectory || validCbz)
-        }?.let { resource ->
+        val validResources = resources.validChapterResources()
+        if (validResources.isEmpty()) return null
+        val mangaIndex = indexStore.loadOrEmpty(config, sourceDir, mangaDir)
+        val match = chapterMatcher.match(
+            mangaTitle = manga.title,
+            chapter = chapter,
+            resourceNames = validResources.map { it.displayName },
+            index = mangaIndex,
+        ) ?: return null
+        validResources.firstOrNull { it.displayName == match.resourceName }?.let { resource ->
             val format = if (resource.isDirectory) {
                 ThirdPartyContentFormat.IMAGE_DIRECTORY
             } else if (resource.displayName.endsWith(".cbz", ignoreCase = true)) {
@@ -182,7 +191,13 @@ class ThirdPartyContentResolver(
                 null
             }
             if (format != null) {
-                return RemoteChapter(config, listOf(sourceDir, mangaDir, resource.displayName), resource, format)
+                return RemoteChapter(
+                    source = config,
+                    pathSegments = listOf(sourceDir, mangaDir, resource.displayName),
+                    resource = resource,
+                    format = format,
+                    match = match,
+                )
             }
         }
         return null
@@ -211,4 +226,5 @@ data class RemoteChapter(
     val pathSegments: List<String>,
     val resource: WebDavResource,
     val format: ThirdPartyContentFormat,
+    val match: ThirdPartyChapterMatch,
 )

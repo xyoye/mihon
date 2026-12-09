@@ -42,6 +42,7 @@ class ThirdPartyContentResolverTest {
             every { name } returns "第47话"
             every { scanlator } returns null
             every { url } returns "/chapter/47"
+            every { chapterNumber } returns 47.0
         }
         val source = mockk<Source>()
         val downloadProvider = mockk<DownloadProvider> {
@@ -51,6 +52,9 @@ class ThirdPartyContentResolverTest {
                 listOf("第47话", "第47话.cbz")
         }
         val webDavClient = mockk<WebDavClient>()
+        val indexStore = mockk<ThirdPartyMangaIndexStore> {
+            coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
+        }
         coEvery { webDavClient.propFind(first, any(), 1) } throws
             WebDavException.Network(IOException("offline"))
         coEvery { webDavClient.propFind(second, any(), 1) } returns listOf(
@@ -62,7 +66,13 @@ class ThirdPartyContentResolverTest {
                 etag = null,
             ),
         )
-        val resolver = ThirdPartyContentResolver(preferences, downloadProvider, webDavClient)
+        val resolver = ThirdPartyContentResolver(
+            preferences,
+            downloadProvider,
+            ThirdPartyChapterMatcher(downloadProvider),
+            indexStore,
+            webDavClient,
+        )
 
         val remote = resolver.findFirst(manga, chapter, source)
 
@@ -82,6 +92,7 @@ class ThirdPartyContentResolverTest {
             every { name } returns "第47话"
             every { scanlator } returns null
             every { url } returns "/chapter/47"
+            every { chapterNumber } returns 47.0
         }
         val source = mockk<Source>()
         val downloadProvider = mockk<DownloadProvider> {
@@ -90,10 +101,19 @@ class ThirdPartyContentResolverTest {
             every { getValidChapterDirNames(any(), any(), any()) } returns listOf("第47话.cbz")
         }
         val webDavClient = mockk<WebDavClient>()
+        val indexStore = mockk<ThirdPartyMangaIndexStore> {
+            coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
+        }
         coEvery { webDavClient.propFind(enabled, any(), 1) } returns listOf(
             WebDavResource("/第47话.cbz", "第47话.cbz", false, 1024L, null),
         )
-        val resolver = ThirdPartyContentResolver(preferences, downloadProvider, webDavClient)
+        val resolver = ThirdPartyContentResolver(
+            preferences,
+            downloadProvider,
+            ThirdPartyChapterMatcher(downloadProvider),
+            indexStore,
+            webDavClient,
+        )
 
         resolver.findDownloadCandidates(manga, chapter, source).map { it.source.id } shouldBe listOf(enabled.id)
     }

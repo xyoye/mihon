@@ -162,6 +162,7 @@ class WebDavClient(
      * @param pathSegments Path segments relative to the configured root.
      * @param body Upload request body.
      * @param overwrite Whether an existing file may be overwritten.
+     * @param ifMatch Overwrite only when the remote ETag matches; null skips ETag validation.
      * @return ETag returned by the server.
      */
     suspend fun put(
@@ -169,9 +170,15 @@ class WebDavClient(
         pathSegments: List<String>,
         body: RequestBody,
         overwrite: Boolean = false,
+        ifMatch: String? = null,
     ): String? {
         val builder = request(config, pathSegments).put(body)
-        if (!overwrite) builder.header("If-None-Match", "*")
+        when {
+            // Protect shared-index updates with ETag so devices cannot silently overwrite one another.
+            ifMatch != null -> builder.header("If-Match", ifMatch)
+            // Reject a same-name resource created after scanning.
+            !overwrite -> builder.header("If-None-Match", "*")
+        }
         return execute(config, builder.build()) { response ->
             requireSuccessful(response, setOf(200, 201, 204))
             response.header("ETag")

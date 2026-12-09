@@ -47,6 +47,8 @@ class WebDavChapterSyncer(
     private val downloadProvider: DownloadProvider,
     private val downloadCache: DownloadCache,
     private val chapterCache: ChapterCache,
+    private val chapterMatcher: ThirdPartyChapterMatcher,
+    private val indexStore: ThirdPartyMangaIndexStore,
     private val webDavClient: WebDavClient,
 ) {
     /**
@@ -75,7 +77,6 @@ class WebDavChapterSyncer(
         val sourceDir = downloadProvider.getSourceDirName(source)
         val mangaDir = downloadProvider.getMangaDirName(manga.title)
         val fileName = "${downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url)}.cbz"
-        val destination = listOf(sourceDir, mangaDir, fileName)
 
         // Validate the user-configured root before fetching an entire plugin chapter.
         try {
@@ -86,8 +87,35 @@ class WebDavChapterSyncer(
             return ChapterSyncResult.Failed(error.toFailureReason(isRootRequest = true))
         }
 
-        // Recheck the target before publication so concurrent writes between diagnosis and synchronization cannot be overwritten.
-        val existing = try {
+        // Share the matcher with scanning and reading so equivalent names from different plugins are not uploaded twice.
+        val remoteResources = try {
+            webDavClient.propFind(config, listOf(sourceDir, mangaDir), depth = 1)
+        } catch (_: WebDavException.NotFound) {
+            emptyList()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return ChapterSyncResult.Failed(error.toFailureReason())
+        }
+        val validResources = remoteResources.validChapterResources()
+        val mangaIndex = if (validResources.isEmpty()) {
+            ThirdPartyMangaIndex()
+        } else {
+            indexStore.loadOrEmpty(config, sourceDir, mangaDir)
+        }
+        val match = chapterMatcher.match(
+            mangaTitle = manga.title,
+            chapter = chapter,
+            resourceNames = validResources.map { it.displayName },
+            index = mangaIndex,
+        )
+        val matchedExisting = match?.let { result ->
+            validResources.firstOrNull { it.displayName == result.resourceName }
+        }
+        val destinationName = matchedExisting?.displayName ?: fileName
+        val destination = listOf(sourceDir, mangaDir, destinationName)
+        val existing = matchedExisting ?: try {
+            // Check the final target even without a valid match, and never overwrite a zero-byte placeholder implicitly.
             findRemoteResource(config, destination)
         } catch (error: CancellationException) {
             throw error
@@ -95,7 +123,7 @@ class WebDavChapterSyncer(
             return ChapterSyncResult.Failed(error.toFailureReason())
         }
         if (existing != null && !overwriteExisting) {
-            if ((existing.contentLength ?: 0L) <= 0L) {
+            if (!existing.isDirectory && (existing.contentLength ?: 0L) <= 0L) {
                 return ChapterSyncResult.Failed("invalid_existing_content")
             }
             if (!migrateToLocalAfterSuccess) {
@@ -112,6 +140,10 @@ class WebDavChapterSyncer(
             } finally {
                 archive.delete()
             }
+        }
+        if (existing?.isDirectory == true) {
+            // Synchronization output is fixed to CBZ and cannot overwrite the image directory without deleting the remote directory.
+            return ChapterSyncResult.Failed("existing_directory_cannot_overwrite")
         }
 
         onProgress(ThirdPartyTransferProgress(ThirdPartyTransferState.PREPARING))
@@ -150,6 +182,15 @@ class WebDavChapterSyncer(
             if (migrateToLocalAfterSuccess) {
                 publishLocalDownload(archive, manga, chapter, source)
             }
+            registerPublishedChapter(
+                config = config,
+                sourceDir = sourceDir,
+                mangaDir = mangaDir,
+                manga = manga,
+                chapter = chapter,
+                resourceName = destinationName,
+                contentLength = published.contentLength,
+            )
             ChapterSyncResult.Success
         } catch (error: CancellationException) {
             throw error
@@ -176,6 +217,42 @@ class WebDavChapterSyncer(
         webDavClient.propFind(config, path, depth = 0).firstOrNull()
     } catch (_: WebDavException.NotFound) {
         null
+    }
+
+    /**
+     * Updates the rebuildable index for resources successfully uploaded or overwritten by the app.
+     *
+     * @param config Third-party instance configuration.
+     * @param sourceDir Plugin source directory name.
+     * @param mangaDir Manga directory name.
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param resourceName Published remote resource name.
+     * @param contentLength Published resource size in bytes.
+     */
+    private suspend fun registerPublishedChapter(
+        config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig,
+        sourceDir: String,
+        mangaDir: String,
+        manga: Manga,
+        chapter: Chapter,
+        resourceName: String,
+        contentLength: Long?,
+    ) {
+        val semanticKey = chapterMatcher.createSemanticKey(manga.title, chapter) ?: return
+        // Index failure does not roll back proven chapter content, which can still be identified by name and semantic rules.
+        indexStore.upsert(
+            config = config,
+            sourceDir = sourceDir,
+            mangaDir = mangaDir,
+            entry = ThirdPartyChapterIndexEntry(
+                key = semanticKey,
+                resourceName = resourceName,
+                aliases = chapterMatcher.createIndexAliases(chapter) + resourceName,
+                contentLength = contentLength,
+                updatedAtMillis = System.currentTimeMillis(),
+            ),
+        )
     }
 
     /**

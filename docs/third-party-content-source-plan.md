@@ -64,6 +64,24 @@ The first phase accepts names without hashes, historical CBZ names with a six-ch
 `.mihon/` is a disposable, rebuildable private index layer. It never stores the library, reading progress, credentials, or
 device database IDs.
 
+Scanning, reading, downloading, and synchronization deduplication share one matcher, in this order:
+
+1. The current Mihon-generated canonical name.
+2. Historical candidates from `getValidChapterDirNames()`.
+3. The app-maintained `.mihon/manga/v1/<manga-directory-identity>.json` index.
+4. A normalized name after removing `.cbz`, six-character hashes, width differences, and separator differences.
+5. A semantic key derived from volume, chapter number, part, and chapter type.
+
+Semantic matching preserves decimal chapter numbers and distinguishes upper/middle/lower parts, `Part`, extras, bonuses,
+prologues, and epilogues. Volume is an exclusion condition only when both sides provide it. When one layer produces multiple
+candidates, sort normalized and original full names stably and select the first; never depend on WebDAV response order,
+timestamps, or size.
+
+When synchronization finds a semantic equivalent, reuse the remote path. Without overwrite, skip it; with overwrite, replace the
+selected CBZ. Image folders are never automatically deleted or replaced. Write the index only after an app upload or overwrite
+succeeds. Scanning or reading files placed manually never builds an index or changes remote content. If index reading fails,
+continue with name and semantic matching.
+
 ## Phases
 
 ### Phase 1: Models and configuration

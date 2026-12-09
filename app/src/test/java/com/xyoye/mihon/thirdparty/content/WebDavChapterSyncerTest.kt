@@ -61,6 +61,32 @@ class WebDavChapterSyncerTest {
         coVerify(exactly = 0) { fixture.webDavClient.put(any(), any(), any(), any()) }
     }
 
+    /** Verifies that synonymous chapter names from different plugins reuse the remote resource and skip upload by default. */
+    @Test
+    fun skipsSyncWhenSemanticallyEquivalentRemoteChapterExists() = runTest {
+        val fixture = createFixture()
+        coEvery { fixture.webDavClient.propFind(fixture.config, emptyList(), 0) } returns emptyList()
+        coEvery { fixture.webDavClient.propFind(fixture.config, fixture.destination.dropLast(1), 1) } returns listOf(
+            WebDavResource(
+                href = "/Mihon/十罪/连载_第47话.cbz",
+                displayName = "连载_第47话.cbz",
+                isDirectory = false,
+                contentLength = 1024L,
+                etag = null,
+            ),
+        )
+
+        val result = fixture.syncer.sync(
+            fixture.config.id,
+            fixture.manga,
+            fixture.chapter,
+            fixture.source,
+        )
+
+        result shouldBe ChapterSyncResult.Skipped
+        coVerify(exactly = 0) { fixture.webDavClient.put(any(), any(), any(), any()) }
+    }
+
     /** Verifies that a directory-creation protocol error is not mistaken for an existing chapter that can be skipped. */
     @Test
     fun failsSyncOnMkcolConflict() = runTest {
@@ -174,6 +200,7 @@ class WebDavChapterSyncerTest {
             every { name } returns "第47话"
             every { scanlator } returns null
             every { url } returns "/chapter/47"
+            every { chapterNumber } returns 47.0
         }
         val source = mockk<Source>()
         val localArchive = mockk<UniFile> {
@@ -191,12 +218,20 @@ class WebDavChapterSyncerTest {
             downloadProvider.findChapterDir("第47话", null, "/chapter/47", "十罪", source)
         } returns localArchive.takeIf { withLocalArchive }
         val webDavClient = mockk<WebDavClient>()
+        val sourceDir = downloadProvider.getSourceDirName(source)
+        coEvery { webDavClient.propFind(config, listOf(sourceDir, "十罪"), 1) } returns emptyList()
+        val indexStore = mockk<ThirdPartyMangaIndexStore> {
+            coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
+            coEvery { upsert(any(), any(), any(), any()) } returns true
+        }
         val syncer = WebDavChapterSyncer(
             context = context,
             preferences = preferences,
             downloadProvider = downloadProvider,
             downloadCache = mockk<DownloadCache>(),
             chapterCache = mockk<ChapterCache>(),
+            chapterMatcher = ThirdPartyChapterMatcher(downloadProvider),
+            indexStore = indexStore,
             webDavClient = webDavClient,
         )
         return Fixture(
@@ -206,7 +241,7 @@ class WebDavChapterSyncerTest {
             manga = manga,
             chapter = chapter,
             source = source,
-            destination = listOf(downloadProvider.getSourceDirName(source), "十罪", "第47话.cbz"),
+            destination = listOf(sourceDir, "十罪", "第47话.cbz"),
         )
     }
 
