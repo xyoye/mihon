@@ -64,6 +64,7 @@ class ThirdPartyMangaScannerTest {
         val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
 
         snapshot.hasEnabledSources shouldBe true
+        snapshot.hasEnabledDownloadSources shouldBe true
         snapshot.failedSourceCount shouldBe 0
         snapshot.matchedChapterIds.shouldContainExactlyInAnyOrder(47L, 48L)
         snapshot.matchedChapterIdsBySourceId[fixture.config.id]
@@ -72,6 +73,28 @@ class ThirdPartyMangaScannerTest {
         coVerify(exactly = 1) {
             fixture.webDavClient.propFind(fixture.config, listOf("Mihon", "十罪"), 1)
         }
+    }
+
+    /** Verifies that disabling the global feature exposes no selectable download source to the details screen. */
+    @Test
+    fun hidesSourceSelectionWhenGlobalThirdPartyDownloadIsDisabled() {
+        val fixture = createFixture(downloadFromThirdParty = false)
+
+        val snapshot = fixture.scanner.getCachedSnapshot(fixture.manga, fixture.chapters, fixture.source)
+
+        snapshot.hasEnabledSources shouldBe true
+        snapshot.hasEnabledDownloadSources shouldBe false
+    }
+
+    /** Authenticating cases to disable download capacity does not provide a download source selection to a more detailed page. */
+    @Test
+    fun hidesSourceSelectionWhenInstanceDownloadIsDisabled() {
+        val fixture = createFixture(downloadEnabled = false)
+
+        val snapshot = fixture.scanner.getCachedSnapshot(fixture.manga, fixture.chapters, fixture.source)
+
+        snapshot.hasEnabledSources shouldBe true
+        snapshot.hasEnabledDownloadSources shouldBe false
     }
 
     /** Continues to use the last successful local cache when validating a failed refresher. */
@@ -130,7 +153,10 @@ class ThirdPartyMangaScannerTest {
     }
 
     /** Creates a test environment that contains an instance to enable WebDAV and four chapters. */
-    private fun createFixture(): Fixture {
+    private fun createFixture(
+        downloadFromThirdParty: Boolean = true,
+        downloadEnabled: Boolean = true,
+    ): Fixture {
         val preferenceStore = InMemoryPreferenceStore()
         val json = Json { ignoreUnknownKeys = true }
         val preferences = ThirdPartySourcePreferences(preferenceStore, json)
@@ -140,8 +166,10 @@ class ThirdPartyMangaScannerTest {
             type = ThirdPartySourceType.WEB_DAV,
             baseUrl = "http://example.invalid/root/",
             username = "tester",
+            downloadEnabled = downloadEnabled,
         )
         preferences.settings.set(ThirdPartySourceSettings(instances = listOf(config)))
+        preferences.downloadFromThirdParty.set(downloadFromThirdParty)
 
         val manga = mockk<Manga> { every { title } returns "十罪" }
         val source = mockk<Source>()

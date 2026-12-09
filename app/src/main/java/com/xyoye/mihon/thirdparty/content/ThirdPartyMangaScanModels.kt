@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 data class ThirdPartyMangaScanSnapshot(
     // Whether at least one third-party source is configured and enabled.
     val hasEnabledSources: Boolean = false,
+    // Global third-party downloads are enabled and at least one enabled instance permits downloads.
+    val hasEnabledDownloadSources: Boolean = false,
     // Chapter IDs matched by any enabled instance.
     val matchedChapterIds: Set<Long> = emptySet(),
     // Chapter IDs matched by each instance, used to calculate pending counts in the sync dialog.

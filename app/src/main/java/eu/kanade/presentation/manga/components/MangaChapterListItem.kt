@@ -69,6 +69,8 @@ fun MangaChapterListItem(
     onThirdPartySourceOpenClick: () -> Unit,
     onThirdPartySourceSyncClick: () -> Unit,
     onThirdPartySourceDiagnoseClick: () -> Unit,
+    onThirdPartyDownloadClick: (() -> Unit)?,
+    onPluginDownloadClick: (() -> Unit)?,
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -195,6 +197,8 @@ fun MangaChapterListItem(
                 downloadStateProvider = downloadStateProvider,
                 downloadProgressProvider = downloadProgressProvider,
                 onClick = { onDownloadClick?.invoke(it) },
+                onThirdPartyDownloadClick = onThirdPartyDownloadClick,
+                onPluginDownloadClick = onPluginDownloadClick,
             )
         }
     }

@@ -141,6 +141,10 @@ class MangaScreen(
                 )
             },
             onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
+            onDownloadChapterFromThirdParty =
+            viewModel::downloadChapterFromThirdParty.takeIf { !successState.source.isLocalOrStub() },
+            onDownloadChapterFromPlugin =
+            viewModel::downloadChapterFromPlugin.takeIf { !successState.source.isLocalOrStub() },
             downloadProgressProvider = viewModel::getDownloadProgress,
             onAddToLibraryClicked = {
                 if (successState.manga.favorite) {

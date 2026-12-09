@@ -17,6 +17,7 @@ import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
 import com.xyoye.mihon.thirdparty.content.reconcileConfirmedMatches
 import com.xyoye.mihon.thirdparty.content.withMatchedChapter
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyDownloadRoute
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
@@ -890,6 +891,7 @@ class MangaViewModel(
     private fun startDownload(
         chapters: List<Chapter>,
         startNow: Boolean,
+        route: ThirdPartyDownloadRoute = ThirdPartyDownloadRoute.AUTO,
     ) {
         if (successState == null) return
         val startNowId = if (startNow) chapters.singleOrNull()?.id ?: return else null
@@ -898,9 +900,9 @@ class MangaViewModel(
             // The queueing outlives the screen, the add to library prompt doesn't
             appScope.launch {
                 if (startNowId != null) {
-                    downloadChapters(chapters, prioritize = true)
+                    downloadChapters(chapters, prioritize = true, route = route)
                 } else {
-                    downloadChapters(chapters)
+                    downloadChapters(chapters, route = route)
                 }
             }.join()
             if (startNowId == null) toggleAllSelection(false)
@@ -917,6 +919,32 @@ class MangaViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Adds a single chapter to the third-party source download queue and does not return the plugin source if it fails.
+     *
+     * @param item To be downloaded from the chapter entry.
+     */
+    fun downloadChapterFromThirdParty(item: ChapterList.Item) {
+        startDownload(
+            chapters = listOf(item.chapter),
+            startNow = true,
+            route = ThirdPartyDownloadRoute.THIRD_PARTY_ONLY,
+        )
+    }
+
+    /**
+     * Adds one chapter directly to the plugin download queue, bypassing third-party routing.
+     *
+     * @param item To be downloaded from the chapter entry.
+     */
+    fun downloadChapterFromPlugin(item: ChapterList.Item) {
+        startDownload(
+            chapters = listOf(item.chapter),
+            startNow = true,
+            route = ThirdPartyDownloadRoute.PLUGIN_ONLY,
+        )
     }
 
     fun runChapterDownloadActions(
@@ -1049,12 +1077,19 @@ class MangaViewModel(
     }
 
     /**
-     * Downloads the given list of chapters with the manager.
-     * @param chapters the list of chapters to download.
+     * Download chapters by the specified source route.
+     *
+     * @param chapters To be downloaded.
+     * @param prioritize Whether to put a single chapter task at the head of the team.
+     * @param route Path to Download Source.
      */
-    private suspend fun downloadChapters(chapters: List<Chapter>, prioritize: Boolean = false) {
+    private suspend fun downloadChapters(
+        chapters: List<Chapter>,
+        prioritize: Boolean = false,
+        route: ThirdPartyDownloadRoute = ThirdPartyDownloadRoute.AUTO,
+    ) {
         val manga = successState?.manga ?: return
-        thirdPartyTransferManager.routeDownloads(manga, chapters, prioritize)
+        thirdPartyTransferManager.routeDownloads(manga, chapters, prioritize, route)
     }
 
     /**

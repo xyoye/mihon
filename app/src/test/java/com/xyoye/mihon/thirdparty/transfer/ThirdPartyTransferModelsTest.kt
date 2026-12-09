@@ -40,6 +40,21 @@ class ThirdPartyTransferModelsTest {
         task(ThirdPartyTransferState.FAILED).shouldDisplay() shouldBe true
     }
 
+    /** Verifies that legacy tasks and automatically routed tasks allow fallback to the plugin source by default. */
+    @Test
+    fun downloadTaskAllowsPluginFallbackByDefault() {
+        task(ThirdPartyTransferState.QUEUED).fallbackToPluginOnFailure shouldBe true
+    }
+
+    /** Verifies that an explicit third-party download task persists its no-fallback policy. */
+    @Test
+    fun explicitThirdPartyDownloadDisablesPluginFallback() {
+        task(
+            state = ThirdPartyTransferState.QUEUED,
+            fallbackToPluginOnFailure = false,
+        ).fallbackToPluginOnFailure shouldBe false
+    }
+
     /** Maintains uncertainty about progress when queuing and temporarily unquantifiable totals are verified. */
     @Test
     fun returnsIndeterminateProgressWhenUploadTotalIsUnknown() {
@@ -65,13 +80,17 @@ class ThirdPartyTransferModelsTest {
     }
 
     /** Creates the minimum test task for the specified state. */
-    private fun task(state: ThirdPartyTransferState): ThirdPartyTransferTask {
+    private fun task(
+        state: ThirdPartyTransferState,
+        fallbackToPluginOnFailure: Boolean = true,
+    ): ThirdPartyTransferTask {
         return ThirdPartyTransferTask(
             direction = ThirdPartyTransferDirection.DOWNLOAD,
             mangaId = 1L,
             mangaTitle = "漫画",
             chapterId = 2L,
             chapterName = "章节",
+            fallbackToPluginOnFailure = fallbackToPluginOnFailure,
             state = state,
         )
     }

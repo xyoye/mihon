@@ -158,6 +158,8 @@ class ThirdPartyMangaScanner(
         }
         return ThirdPartyMangaScanSnapshot(
             hasEnabledSources = true,
+            hasEnabledDownloadSources = preferences.downloadFromThirdParty.get() &&
+                context.instances.any(ThirdPartySourceConfig::downloadEnabled),
             matchedChapterIds = matchedChapterIdsBySourceId.values.flatMapTo(HashSet()) { it },
             matchedChapterIdsBySourceId = matchedChapterIdsBySourceId,
             failedSourceCount = failedSourceIds.size,

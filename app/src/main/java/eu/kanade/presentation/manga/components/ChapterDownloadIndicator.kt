@@ -54,6 +54,8 @@ fun ChapterDownloadIndicator(
     downloadStateProvider: () -> Download.State,
     downloadProgressProvider: () -> Int,
     onClick: (ChapterDownloadAction) -> Unit,
+    onThirdPartyDownloadClick: (() -> Unit)? = null,
+    onPluginDownloadClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     when (val downloadState = downloadStateProvider()) {
@@ -61,6 +63,8 @@ fun ChapterDownloadIndicator(
             enabled = enabled,
             modifier = modifier,
             onClick = onClick,
+            onThirdPartyDownloadClick = onThirdPartyDownloadClick,
+            onPluginDownloadClick = onPluginDownloadClick,
         )
         Download.State.QUEUE, Download.State.DOWNLOADING -> DownloadingIndicator(
             enabled = enabled,
@@ -87,14 +91,26 @@ private fun NotDownloadedIndicator(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     onClick: (ChapterDownloadAction) -> Unit,
+    onThirdPartyDownloadClick: (() -> Unit)?,
+    onPluginDownloadClick: (() -> Unit)?,
 ) {
+    var isMenuExpanded by remember { mutableStateOf(false) }
+    val hasSourceMenu = onThirdPartyDownloadClick != null && onPluginDownloadClick != null
     Box(
         modifier = modifier
             .size(IconButtonTokens.StateLayerSize)
             .commonClickable(
                 enabled = enabled,
                 hapticFeedback = LocalHapticFeedback.current,
-                onLongClick = { onClick(ChapterDownloadAction.START_NOW) },
+                onLongClick = {
+                    if (hasSourceMenu) {
+                        // When manga details provides source choices, long press opens that source-selection menu.
+                        isMenuExpanded = true
+                    } else {
+                        // Other call sites retain upstream long-press immediate-download behavior.
+                        onClick(ChapterDownloadAction.START_NOW)
+                    }
+                },
                 onClick = { onClick(ChapterDownloadAction.START) },
             )
             .secondaryItemAlpha(),
@@ -106,6 +122,22 @@ private fun NotDownloadedIndicator(
             modifier = Modifier.size(IndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(MR.strings.xyoye_download_from_third_party)) },
+                onClick = {
+                    isMenuExpanded = false
+                    onThirdPartyDownloadClick?.invoke()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(MR.strings.xyoye_download_from_plugin_source)) },
+                onClick = {
+                    isMenuExpanded = false
+                    onPluginDownloadClick?.invoke()
+                },
+            )
+        }
     }
 }
 

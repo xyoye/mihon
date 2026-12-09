@@ -100,9 +100,17 @@ class ThirdPartyTransferManager(
      * @param manga Manga information.
      * @param chapters To be downloaded.
      * @param prioritize Whether to place the task at the front of the current third party queue.
+     * @param route Path to Download Source.
      */
-    suspend fun routeDownloads(manga: Manga, chapters: List<Chapter>, prioritize: Boolean = false) {
-        if (!preferences.downloadFromThirdParty.get()) {
+    suspend fun routeDownloads(
+        manga: Manga,
+        chapters: List<Chapter>,
+        prioritize: Boolean = false,
+        route: ThirdPartyDownloadRoute = ThirdPartyDownloadRoute.AUTO,
+    ) {
+        val usePlugin = route == ThirdPartyDownloadRoute.PLUGIN_ONLY ||
+            (route == ThirdPartyDownloadRoute.AUTO && !preferences.downloadFromThirdParty.get())
+        if (usePlugin) {
             if (prioritize && chapters.size == 1) {
                 downloadManager.startDownloadNow(chapters.single().id)
             } else {
@@ -117,6 +125,7 @@ class ThirdPartyTransferManager(
                 mangaTitle = manga.title,
                 chapterId = chapter.id,
                 chapterName = chapter.name,
+                fallbackToPluginOnFailure = route == ThirdPartyDownloadRoute.AUTO,
             )
         }
         updateTasks { current ->
@@ -305,8 +314,29 @@ class ThirdPartyTransferManager(
         )
         when (result) {
             ThirdPartyDownloadResult.Success -> finish(task.id, ThirdPartyTransferState.COMPLETED)
-            ThirdPartyDownloadResult.Unavailable -> fallbackToPlugin(task.id, manga, chapter)
-            is ThirdPartyDownloadResult.Failed -> fallbackToPlugin(task.id, manga, chapter, result.reason)
+            ThirdPartyDownloadResult.Unavailable -> handleDownloadFailure(task, manga, chapter, null)
+            is ThirdPartyDownloadResult.Failed -> handleDownloadFailure(task, manga, chapter, result.reason)
+        }
+    }
+
+    /**
+     * Handles a failed third-party download according to its route: automatic routes may fall back to the plugin, while explicit third-party routes remain failed.
+     *
+     * @param task Current Download Job.
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param reason Available reasons for stable failure; remote is null when non-existent.
+     */
+    private suspend fun handleDownloadFailure(
+        task: ThirdPartyTransferTask,
+        manga: Manga,
+        chapter: Chapter,
+        reason: String?,
+    ) {
+        if (task.fallbackToPluginOnFailure) {
+            fallbackToPlugin(task.id, manga, chapter, reason)
+        } else {
+            finish(task.id, ThirdPartyTransferState.FAILED, reason ?: "remote_unavailable")
         }
     }
 

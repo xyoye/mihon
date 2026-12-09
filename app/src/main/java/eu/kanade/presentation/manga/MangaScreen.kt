@@ -90,6 +90,8 @@ fun MangaScreen(
     onChapterClicked: (Chapter) -> Unit,
     onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
+    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -152,6 +154,8 @@ fun MangaScreen(
             onChapterClicked = onChapterClicked,
             onThirdPartyChapterClicked = onThirdPartyChapterClicked,
             onDownloadChapter = onDownloadChapter,
+            onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
+            onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
@@ -193,6 +197,8 @@ fun MangaScreen(
             onChapterClicked = onChapterClicked,
             onThirdPartyChapterClicked = onThirdPartyChapterClicked,
             onDownloadChapter = onDownloadChapter,
+            onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
+            onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
@@ -237,6 +243,8 @@ private fun MangaScreenSmallImpl(
     onChapterClicked: (Chapter) -> Unit,
     onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
+    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -463,6 +471,8 @@ private fun MangaScreenSmallImpl(
                         onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
                         onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                         onDownloadChapter = onDownloadChapter,
+                        onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
+                        onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
                         downloadProgressProvider = downloadProgressProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
@@ -484,6 +494,8 @@ fun MangaScreenLargeImpl(
     onChapterClicked: (Chapter) -> Unit,
     onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
+    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -703,6 +715,8 @@ fun MangaScreenLargeImpl(
                                 onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
                                 onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                                 onDownloadChapter = onDownloadChapter,
+                                onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
+                                onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
                                 downloadProgressProvider = downloadProgressProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
@@ -775,6 +789,8 @@ private fun LazyListScope.sharedChapterItems(
     onSyncChapterClicked: (Chapter) -> Unit,
     onDiagnoseChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
+    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
+    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -846,6 +862,16 @@ private fun LazyListScope.sharedChapterItems(
                     onThirdPartySourceOpenClick = { onThirdPartyChapterClicked(item.chapter) },
                     onThirdPartySourceSyncClick = { onSyncChapterClicked(item.chapter) },
                     onThirdPartySourceDiagnoseClick = { onDiagnoseChapterClicked(item.chapter) },
+                    onThirdPartyDownloadClick = if (thirdPartyScanSnapshot.hasEnabledDownloadSources) {
+                        onDownloadChapterFromThirdParty?.let { download -> { download(item) } }
+                    } else {
+                        null
+                    },
+                    onPluginDownloadClick = if (thirdPartyScanSnapshot.hasEnabledDownloadSources) {
+                        onDownloadChapterFromPlugin?.let { download -> { download(item) } }
+                    } else {
+                        null
+                    },
                     onDownloadClick = if (onDownloadChapter != null) {
                         { onDownloadChapter(listOf(item), it) }
                     } else {

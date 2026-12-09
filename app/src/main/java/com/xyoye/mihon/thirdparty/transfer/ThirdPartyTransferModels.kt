@@ -49,6 +49,22 @@ enum class ThirdPartyTransferProgressUnit {
 
 /**
  * @author xyoye1997@outlook.com
+ * @time 2026/12/09
+ * @desc Source route selected for a chapter download request.
+ */
+enum class ThirdPartyDownloadRoute {
+    // Follow global priority across third-party sources, then fall back to the plugin source.
+    AUTO,
+
+    // Use only third-party sources and retain failures for diagnosis or retry.
+    THIRD_PARTY_ONLY,
+
+    // Bypass the third-party transfer queue and download directly from the plugin source.
+    PLUGIN_ONLY,
+}
+
+/**
+ * @author xyoye1997@outlook.com
  * @time 2026/12/07
  * @desc Persistable single-chapter third-party transfer task.
  */
@@ -71,6 +87,8 @@ data class ThirdPartyTransferTask(
     val deleteLocalAfterSuccess: Boolean = false,
     // Whether to publish the temporary CBZ as a final local download after remote synchronization succeeds.
     val migrateToLocalAfterSuccess: Boolean = false,
+    // Whether a failed third-party download may automatically fall back to the plugin source.
+    val fallbackToPluginOnFailure: Boolean = true,
     val state: ThirdPartyTransferState = ThirdPartyTransferState.QUEUED,
     val progressCurrent: Long = 0,
     val progressTotal: Long = 0,
