@@ -34,9 +34,11 @@ class ThirdPartyTransferModelsTest {
 
     /** Validating the end state that does not require further processing is no longer displayed and the failed task retains the retest entry. */
     @Test
-    fun transferListHidesCompletedTasks() {
+    fun hidesNonActionableTerminalTasksFromTransferList() {
         task(ThirdPartyTransferState.COMPLETED).shouldDisplay() shouldBe false
         task(ThirdPartyTransferState.SKIPPED).shouldDisplay() shouldBe false
+        task(ThirdPartyTransferState.FALLBACK_TO_PLUGIN).shouldDisplay() shouldBe false
+        task(ThirdPartyTransferState.CANCELLED).shouldDisplay() shouldBe false
         task(ThirdPartyTransferState.FAILED).shouldDisplay() shouldBe true
     }
 

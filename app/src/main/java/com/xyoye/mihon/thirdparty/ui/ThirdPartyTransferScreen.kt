@@ -185,7 +185,7 @@ private fun ThirdPartyTransferItem(
                 )
             }
             ThirdPartyTransferItemMenu(
-                canCancel = !task.isTerminal(),
+                canCancel = !task.isTerminal() || task.state == ThirdPartyTransferState.FAILED,
                 canRetry = task.state in RETRYABLE_STATES,
                 onCancel = onCancel,
                 onRetry = onRetry,

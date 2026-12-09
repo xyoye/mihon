@@ -148,6 +148,18 @@ class ThirdPartyTransferManagerTest {
         fixture.manager.tasks.value.map(ThirdPartyTransferTask::id) shouldBe listOf("target", "first")
     }
 
+    /** Validation failed task removes the record and is consistent with the cancellation of the original download queue. */
+    @Test
+    fun removesFailedTaskWhenCancelled() = runTest {
+        val failed = task(id = "failed", chapterId = 1L, state = ThirdPartyTransferState.FAILED)
+        val queued = task(id = "queued", chapterId = 2L)
+        val fixture = createFixture(initialTasks = listOf(failed, queued))
+
+        fixture.manager.cancel(failed.id)
+
+        fixture.manager.tasks.value shouldBe listOf(queued)
+    }
+
     /** Creates the dependencies for download route testing. */
     private fun createFixture(initialTasks: List<ThirdPartyTransferTask> = emptyList()): Fixture {
         val context = mockk<Context>(relaxed = true)

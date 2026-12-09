@@ -121,6 +121,8 @@ data class ThirdPartyTransferTask(
         return state !in setOf(
             ThirdPartyTransferState.COMPLETED,
             ThirdPartyTransferState.SKIPPED,
+            ThirdPartyTransferState.FALLBACK_TO_PLUGIN,
+            ThirdPartyTransferState.CANCELLED,
         )
     }
 

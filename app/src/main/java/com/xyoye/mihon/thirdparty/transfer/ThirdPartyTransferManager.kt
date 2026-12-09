@@ -194,14 +194,21 @@ class ThirdPartyTransferManager(
      */
     suspend fun cancel(taskId: String) {
         updateTasks { tasks ->
-            tasks.map { task ->
-                if (task.id == taskId && !task.isTerminal()) {
-                    task.copy(
-                        state = ThirdPartyTransferState.CANCELLED,
-                        completedAtMillis = System.currentTimeMillis(),
-                    )
-                } else {
-                    task
+            tasks.mapNotNull { task ->
+                when {
+                    // Failed tasks have been stopped and cancellations are equivalent to removing records from queues.
+                    task.id == taskId && task.state == ThirdPartyTransferState.FAILED -> null
+
+                    // Active Tasks are maintained in a deactivated state for timely termination of transmissions for active returns.
+                    task.id == taskId && !task.isTerminal() -> {
+                        task.copy(
+                            state = ThirdPartyTransferState.CANCELLED,
+                            completedAtMillis = System.currentTimeMillis(),
+                        )
+                    }
+
+                    // Other tasks are not affected by this cancellation.
+                    else -> task
                 }
             }
         }
