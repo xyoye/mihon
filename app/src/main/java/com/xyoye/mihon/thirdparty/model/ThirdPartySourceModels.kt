@@ -41,6 +41,8 @@ data class ThirdPartySourceConfig(
     val enabled: Boolean = true,
     // Whether the original download button is allowed to download this instance as a remote candidate.
     val downloadEnabled: Boolean = true,
+    // Whether to allow editing configurations to load saved passwords from encrypted storage.
+    val showPasswordOnEdit: Boolean = false,
     val timeoutSeconds: Int = DEFAULT_TIMEOUT_SECONDS,
 ) {
     companion object {

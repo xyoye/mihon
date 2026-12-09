@@ -20,6 +20,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Allow deleting local downloads after synchronization according to actual chapter download state, or moving generated CBZ files for previously undownloaded chapters into the local download directory.
 - Show synchronization targets compactly as pending count and source name; chapter cloud icons show loading while queued and progress while running, then update match state immediately on success; the transfer list hides successful, skipped, cancelled, and plugin-delegated tasks, while failed tasks can be retried or removed.
 - Match third-party chapters in layers using current names, historical names, the App index, normalized names, and chapter semantics so chapters named differently by plugins can be reused across devices.
+- Improve third-party source lists and editing with password visibility, on-demand password restoration, connection testing, and unsaved-change confirmation while preventing test password drafts from entering credential storage.
 
 ### Added and improved
 

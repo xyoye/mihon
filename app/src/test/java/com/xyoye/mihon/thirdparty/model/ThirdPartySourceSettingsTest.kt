@@ -17,6 +17,11 @@ class ThirdPartySourceSettingsTest {
     }
 
     @Test
+    fun newSourcesHidePasswordByDefaultOnEdit() {
+        config(id = "a", timeout = 10).showPasswordOnEdit shouldBe false
+    }
+
+    @Test
     fun normalizedSettingsFillSourcesAndRemoveDuplicateInstances() {
         val settings = ThirdPartySourceSettings(
             sourceOrder = listOf(ContentSourceKind.PLUGIN, ContentSourceKind.PLUGIN),

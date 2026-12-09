@@ -43,9 +43,37 @@ class WebDavClient(
      * @return Server capability result.
      */
     suspend fun testConnection(config: ThirdPartySourceConfig): WebDavCapabilities {
-        val resources = propFind(config, emptyList(), depth = 0)
+        return testConnectionInternal(config, credentialStore.getPassword(config.id))
+    }
+
+    /**
+     * Checks a WebDAV connection with a test-only password that is never written to credential storage.
+     *
+     * @param config Instance configuration.
+     * @param password The password used for this connection test.
+     * @return Server capability result.
+     */
+    suspend fun testConnection(config: ThirdPartySourceConfig, password: String): WebDavCapabilities {
+        return testConnectionInternal(config, password)
+    }
+
+    /**
+     * Performs the WebDAV connection checks with an explicitly supplied password.
+     *
+     * @param config Instance configuration.
+     * @param password Password for this request; null omits the authorization header.
+     * @return Server capability result.
+     */
+    private suspend fun testConnectionInternal(
+        config: ThirdPartySourceConfig,
+        password: String?,
+    ): WebDavCapabilities {
+        val resources = propFind(config, emptyList(), depth = 0, password = password)
         val root = resources.firstOrNull()
-        return execute(config, request(config, emptyList()).method("OPTIONS", EMPTY_BODY).build()) { response ->
+        return execute(
+            config,
+            request(config, emptyList(), password).method("OPTIONS", EMPTY_BODY).build(),
+        ) { response ->
             val allow = response.header("Allow").orEmpty().uppercase()
             val dav = response.header("DAV").orEmpty()
             WebDavCapabilities(
@@ -69,9 +97,27 @@ class WebDavClient(
      * @return WebDAV resources.
      */
     suspend fun propFind(config: ThirdPartySourceConfig, pathSegments: List<String>, depth: Int): List<WebDavResource> {
+        return propFind(config, pathSegments, depth, credentialStore.getPassword(config.id))
+    }
+
+    /**
+     * Queries directory or resource properties with an explicitly supplied password.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param depth Query depth; only 0 or 1 is allowed.
+     * @param password Password for this request; null omits the authorization header.
+     * @return WebDAV resources.
+     */
+    private suspend fun propFind(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        depth: Int,
+        password: String?,
+    ): List<WebDavResource> {
         require(depth == 0 || depth == 1)
         val body = PROPFIND_BODY.toRequestBody(XML_MEDIA_TYPE)
-        val request = request(config, pathSegments)
+        val request = request(config, pathSegments, password)
             .header("Depth", depth.toString())
             .method("PROPFIND", body)
             .build()
@@ -238,9 +284,25 @@ class WebDavClient(
      * @return Request builder.
      */
     private fun request(config: ThirdPartySourceConfig, pathSegments: List<String>): Request.Builder {
+        return request(config, pathSegments, credentialStore.getPassword(config.id))
+    }
+
+    /**
+     * Creates an authenticated request builder using the supplied password.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param password Password for this request; null omits the authorization header.
+     * @return Request builder.
+     */
+    private fun request(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        password: String?,
+    ): Request.Builder {
         val builder = Request.Builder().url(buildUrl(config.baseUrl, pathSegments))
-        credentialStore.getPassword(config.id)?.let { password ->
-            builder.header("Authorization", Credentials.basic(config.username, password))
+        password?.let { value ->
+            builder.header("Authorization", Credentials.basic(config.username, value))
         }
         return builder
     }
