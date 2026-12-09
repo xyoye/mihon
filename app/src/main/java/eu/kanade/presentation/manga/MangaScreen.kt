@@ -460,6 +460,7 @@ private fun MangaScreenSmallImpl(
                         chapterSwipeEndAction = chapterSwipeEndAction,
                         onChapterClicked = onChapterClicked,
                         onThirdPartyChapterClicked = onThirdPartyChapterClicked,
+                        onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
                         onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                         onDownloadChapter = onDownloadChapter,
                         downloadProgressProvider = downloadProgressProvider,
@@ -699,6 +700,7 @@ fun MangaScreenLargeImpl(
                                 chapterSwipeEndAction = chapterSwipeEndAction,
                                 onChapterClicked = onChapterClicked,
                                 onThirdPartyChapterClicked = onThirdPartyChapterClicked,
+                                onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
                                 onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                                 onDownloadChapter = onDownloadChapter,
                                 downloadProgressProvider = downloadProgressProvider,
@@ -770,6 +772,7 @@ private fun LazyListScope.sharedChapterItems(
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onChapterClicked: (Chapter) -> Unit,
     onThirdPartyChapterClicked: (Chapter) -> Unit,
+    onSyncChapterClicked: (Chapter) -> Unit,
     onDiagnoseChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
@@ -840,7 +843,8 @@ private fun LazyListScope.sharedChapterItems(
                     thirdPartySourceSyncing = item.id in thirdPartySyncingChapterIds,
                     thirdPartySourceSyncProgress = thirdPartySyncProgressByChapterId[item.id],
                     thirdPartySourceEnabled = !isAnyChapterSelected,
-                    onThirdPartySourceClick = { onThirdPartyChapterClicked(item.chapter) },
+                    onThirdPartySourceOpenClick = { onThirdPartyChapterClicked(item.chapter) },
+                    onThirdPartySourceSyncClick = { onSyncChapterClicked(item.chapter) },
                     onThirdPartySourceDiagnoseClick = { onDiagnoseChapterClicked(item.chapter) },
                     onDownloadClick = if (onDownloadChapter != null) {
                         { onDownloadChapter(listOf(item), it) }

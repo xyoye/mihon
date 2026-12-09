@@ -3,7 +3,7 @@ package com.xyoye.mihon.thirdparty.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,8 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +49,8 @@ import tachiyomi.presentation.core.util.secondaryItemAlpha
  * @param syncing Whether the chapter is being synchronized to third-party sources.
  * @param syncProgress Aggregate synchronization progress, or null while queued or temporarily indeterminate.
  * @param enabled Whether user interaction is enabled.
- * @param onClick Refresh or cancellation action.
+ * @param onOpenClick Opens the chapter from a third-party source.
+ * @param onSyncClick Opens synchronization to third-party sources.
  * @param onDiagnoseClick Opens chapter-source diagnostics.
  * @param modifier Layout modifier.
  */
@@ -61,34 +60,34 @@ fun ThirdPartyChapterCloudIcon(
     syncing: Boolean,
     syncProgress: Float?,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onOpenClick: () -> Unit,
+    onSyncClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
     val description = stringResource(
-        when {
-            syncing -> MR.strings.xyoye_third_party_chapter_syncing
-            matched -> MR.strings.xyoye_third_party_chapter_available
-            else -> MR.strings.xyoye_open_from_third_party_sources
+        if (syncing) {
+            MR.strings.xyoye_third_party_chapter_syncing
+        } else {
+            MR.strings.xyoye_third_party_chapter_actions
         },
     )
-    val diagnoseDescription = stringResource(MR.strings.xyoye_diagnose)
+    val openText = stringResource(MR.strings.xyoye_open_from_third_party_sources)
+    val syncText = stringResource(MR.strings.xyoye_sync_to_third_party)
+    val diagnoseText = stringResource(MR.strings.xyoye_chapter_source_diagnostic)
     Box(
         modifier = modifier
             .size(IconButtonTokens.StateLayerSize)
-            .combinedClickable(
+            .clickable(
                 enabled = enabled && !syncing,
                 role = Role.Button,
-                indication = ripple(),
                 interactionSource = null,
-                onLongClickLabel = diagnoseDescription,
-                onLongClick = {
-                    isMenuExpanded = true
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                },
-                onClick = onClick,
+                indication = ripple(
+                    bounded = false,
+                    radius = IconButtonTokens.StateLayerSize / 2,
+                ),
+                onClick = { isMenuExpanded = true },
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = description
@@ -106,7 +105,21 @@ fun ThirdPartyChapterCloudIcon(
         )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text(diagnoseDescription) },
+                text = { Text(openText) },
+                onClick = {
+                    isMenuExpanded = false
+                    onOpenClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(syncText) },
+                onClick = {
+                    isMenuExpanded = false
+                    onSyncClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(diagnoseText) },
                 onClick = {
                     isMenuExpanded = false
                     onDiagnoseClick()

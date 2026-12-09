@@ -66,7 +66,8 @@ fun MangaChapterListItem(
     thirdPartySourceSyncing: Boolean,
     thirdPartySourceSyncProgress: Float?,
     thirdPartySourceEnabled: Boolean,
-    onThirdPartySourceClick: () -> Unit,
+    onThirdPartySourceOpenClick: () -> Unit,
+    onThirdPartySourceSyncClick: () -> Unit,
     onThirdPartySourceDiagnoseClick: () -> Unit,
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -184,7 +185,8 @@ fun MangaChapterListItem(
                     syncing = thirdPartySourceSyncing,
                     syncProgress = thirdPartySourceSyncProgress,
                     enabled = thirdPartySourceEnabled,
-                    onClick = onThirdPartySourceClick,
+                    onOpenClick = onThirdPartySourceOpenClick,
+                    onSyncClick = onThirdPartySourceSyncClick,
                     onDiagnoseClick = onThirdPartySourceDiagnoseClick,
                 )
             }

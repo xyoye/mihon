@@ -1006,6 +1006,7 @@
     <string name="xyoye_sync_to_third_party">同步到第三方源</string>
     <string name="xyoye_select_sync_targets">选择目标源</string>
     <string name="xyoye_third_party_chapter_syncing">正在同步剧集到第三方源</string>
+    <string name="xyoye_third_party_chapter_actions">第三方源剧集操作</string>
     <string name="xyoye_sync_target_chapter_status">待同步 %1$d 话· 已同步 %2$d 话</string>
     <string name="xyoye_sync_target_pending_chapter_status">待同步 %1$d 话</string>
     <string name="xyoye_sync_options">同步选项</string>

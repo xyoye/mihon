@@ -1139,6 +1139,7 @@
     <string name="xyoye_sync_to_third_party">Sync to third-party source</string>
     <string name="xyoye_select_sync_targets">Select target sources</string>
     <string name="xyoye_third_party_chapter_syncing">Syncing chapter to third-party source</string>
+    <string name="xyoye_third_party_chapter_actions">Third-party chapter actions</string>
     <string name="xyoye_sync_target_chapter_status">%1$d pending · %2$d synced</string>
     <string name="xyoye_sync_target_pending_chapter_status">%1$d pending</string>
     <string name="xyoye_sync_options">Sync options</string>
