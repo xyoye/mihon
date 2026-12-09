@@ -133,9 +133,48 @@ class ThirdPartyTransferManager(
                 it.chapterId
             }
             val filteredAdditions = additions.filterNot { it.chapterId in activeChapterIds }
-            if (prioritize) filteredAdditions + current else current + filteredAdditions
+            if (!prioritize) {
+                // A normal download is added to the existing queue in the entry order.
+                current + filteredAdditions
+            } else {
+                // "Down immediately" priority moves is already in place to avoid duplication of creation-changed source strategies.
+                val prioritizedChapterId = chapters.singleOrNull()?.id
+                val prioritizedTasks = prioritizedChapterId?.let { prioritizeQueuedDownload(current, it) } ?: current
+                filteredAdditions + prioritizedTasks
+            }
         }
         ThirdPartyTransferWorker.start(context)
+    }
+
+    /**
+     * Downloads the specified chapter third party and waits for the task to move after the current task.
+     *
+     * Active tasks are not preempted, and the promoted task retains its source, fallback policy, and progress data.
+     *
+     * @param tasks The current full list of tasks.
+     * @param chapterId Chapter ID to be implemented as a priority.
+     * @return Adjusts the list of tasks in the waiting order; targets do not return to the original list while waiting.
+     */
+    private fun prioritizeQueuedDownload(
+        tasks: List<ThirdPartyTransferTask>,
+        chapterId: Long,
+    ): List<ThirdPartyTransferTask> {
+        val targetIndex = tasks.indexOfFirst { task ->
+            task.direction == ThirdPartyTransferDirection.DOWNLOAD &&
+                task.chapterId == chapterId &&
+                task.state == ThirdPartyTransferState.QUEUED
+        }
+        if (targetIndex < 0) return tasks
+
+        val reordered = tasks.toMutableList()
+        val target = reordered.removeAt(targetIndex)
+        val activeIndex = reordered.indexOfFirst { task ->
+            !task.isTerminal() &&
+                task.state != ThirdPartyTransferState.QUEUED
+        }
+        val insertionIndex = if (activeIndex >= 0) activeIndex + 1 else 0
+        reordered.add(insertionIndex, target)
+        return reordered
     }
 
     /** Start or Restore Queue. */

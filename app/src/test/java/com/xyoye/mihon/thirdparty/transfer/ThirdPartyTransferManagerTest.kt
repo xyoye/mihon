@@ -91,13 +91,70 @@ class ThirdPartyTransferManagerTest {
         fixture.manager.tasks.value.single().fallbackToPluginOnFailure shouldBe true
     }
 
+    /** Verifies that downloading immediately moves an existing queued task to the front while preserving its source policy. */
+    @Test
+    fun promotesQueuedThirdPartyTaskForImmediateDownload() = runTest {
+        val first = task(id = "first", chapterId = 1L)
+        val target = task(id = "target", chapterId = 2L, fallbackToPluginOnFailure = false)
+        val last = task(id = "last", chapterId = 3L)
+        val fixture = createFixture(initialTasks = listOf(first, target, last))
+
+        fixture.manager.routeDownloads(
+            manga = fixture.manga,
+            chapters = listOf(fixture.chapter),
+            prioritize = true,
+            route = ThirdPartyDownloadRoute.AUTO,
+        )
+
+        fixture.manager.tasks.value.map(ThirdPartyTransferTask::id) shouldBe listOf("target", "first", "last")
+        fixture.manager.tasks.value.first().fallbackToPluginOnFailure shouldBe false
+    }
+
+    /** Verifies that downloading immediately only reorders queued tasks and does not preempt the active third-party task. */
+    @Test
+    fun movesQueuedTaskAfterCurrentTaskForImmediateDownload() = runTest {
+        val active = task(id = "active", chapterId = 1L, state = ThirdPartyTransferState.TRANSFERRING)
+        val firstQueued = task(id = "first_queued", chapterId = 3L)
+        val target = task(id = "target", chapterId = 2L, fallbackToPluginOnFailure = false)
+        val fixture = createFixture(initialTasks = listOf(active, firstQueued, target))
+
+        fixture.manager.routeDownloads(
+            manga = fixture.manga,
+            chapters = listOf(fixture.chapter),
+            prioritize = true,
+            route = ThirdPartyDownloadRoute.AUTO,
+        )
+
+        fixture.manager.tasks.value.map(ThirdPartyTransferTask::id) shouldBe
+            listOf("active", "target", "first_queued")
+    }
+
+    /** Validation of repeated triggers for immediate downloads does not repeat creation or continue to change third-party waiting queues. */
+    @Test
+    fun repeatedImmediateDownloadKeepsQueueIdempotent() = runTest {
+        val first = task(id = "first", chapterId = 1L)
+        val target = task(id = "target", chapterId = 2L)
+        val fixture = createFixture(initialTasks = listOf(first, target))
+
+        repeat(2) {
+            fixture.manager.routeDownloads(
+                manga = fixture.manga,
+                chapters = listOf(fixture.chapter),
+                prioritize = true,
+                route = ThirdPartyDownloadRoute.AUTO,
+            )
+        }
+
+        fixture.manager.tasks.value.map(ThirdPartyTransferTask::id) shouldBe listOf("target", "first")
+    }
+
     /** Creates the dependencies for download route testing. */
-    private fun createFixture(): Fixture {
+    private fun createFixture(initialTasks: List<ThirdPartyTransferTask> = emptyList()): Fixture {
         val context = mockk<Context>(relaxed = true)
         val preferenceStore = InMemoryPreferenceStore()
         val preferences = ThirdPartySourcePreferences(preferenceStore, Json { ignoreUnknownKeys = true })
         val store = mockk<ThirdPartyTransferStore> {
-            every { load() } returns emptyList()
+            every { load() } returns initialTasks
             every { save(any()) } returns Unit
         }
         val manga = mockk<Manga> {
@@ -121,6 +178,25 @@ class ThirdPartyTransferManagerTest {
             chapterDownloader = mockk<WebDavChapterDownloader>(),
         )
         return Fixture(manager, downloadManager, manga, chapter)
+    }
+
+    /** Create a third-party download task to verify the queue order. */
+    private fun task(
+        id: String,
+        chapterId: Long,
+        state: ThirdPartyTransferState = ThirdPartyTransferState.QUEUED,
+        fallbackToPluginOnFailure: Boolean = true,
+    ): ThirdPartyTransferTask {
+        return ThirdPartyTransferTask(
+            id = id,
+            direction = ThirdPartyTransferDirection.DOWNLOAD,
+            mangaId = 1L,
+            mangaTitle = "漫画",
+            chapterId = chapterId,
+            chapterName = "第 $chapterId 话",
+            fallbackToPluginOnFailure = fallbackToPluginOnFailure,
+            state = state,
+        )
     }
 
     /**
