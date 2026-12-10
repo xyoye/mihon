@@ -147,8 +147,15 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     }
 
     override fun destroy() {
+        cancelRemotePageLoads()
         super.destroy()
         scope.cancel()
+    }
+
+    override fun cancelRemotePageLoads() {
+        pager.children
+            .filterIsInstance<PagerPageHolder>()
+            .forEach(PagerPageHolder::cancelRemotePageLoad)
     }
 
     /**
@@ -262,7 +269,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
                 }
             }
         if (currentPageReady) {
-            onRemotePageLoadCompleted(page)
+            onRemotePageDataLoaded(page)
         }
     }
 
@@ -271,7 +278,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      *
      * @param page The currently selected page.
      */
-    fun onRemotePageLoadCompleted(page: ReaderPage) {
+    fun onRemotePageDataLoaded(page: ReaderPage) {
         if (currentPage != page) return
         val currentPosition = adapter.items.indexOf(page)
         if (currentPosition < 0) return

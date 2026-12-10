@@ -22,6 +22,11 @@ interface Viewer {
     fun destroy() {}
 
     /**
+     * Cancels a third-party remote page that is still in progress.
+     */
+    fun cancelRemotePageLoads() {}
+
+    /**
      * Tells this viewer to set the given [chapters] as active.
      */
     fun setChapters(chapters: ViewerChapters)

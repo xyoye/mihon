@@ -19,7 +19,14 @@ import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayInputStream
@@ -55,6 +62,34 @@ object RemotePageLoaderFactory {
 /** Page-loader protocol for source fallback, foreground reads, and chapter-level preloading. */
 interface ThirdPartyPageLoader {
     val thirdPartySourceId: String
+}
+
+/**
+ * Reads a remote page completely and closes its network stream promptly on caller cancellation.
+ *
+ * Interrupting a blocking read alone does not reliably terminate OkHttp; the cancellation handler closes the stream so reader exit and page skips release connections promptly.
+ *
+ * @param streamFn Creates the remote page input stream.
+ * @return Complete page data.
+ */
+internal suspend fun readThirdPartyPageStream(streamFn: () -> InputStream): Buffer {
+    return withContext(Dispatchers.IO) {
+        coroutineScope {
+            val stream = streamFn()
+            val closeOnCancellation = launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    runCatching(stream::close)
+                }
+            }
+            try {
+                stream.use { Buffer().readFrom(it) }
+            } finally {
+                closeOnCancellation.cancelAndJoin()
+            }
+        }
+    }
 }
 
 /**
@@ -305,7 +340,7 @@ internal class RemoteRangeBlockCache(
     private var rangeElapsedNanos = 0L
     private var maxRangeElapsedNanos = 0L
 
-    // Initial performance baseline: retain at most 16 MiB per reader session to balance sequential throughput and memory use.
+    // Metadata uses smaller blocks to reduce overfetch for ZIP headers and central-directory reads.
     private val blocks = object : LinkedHashMap<Long, ByteArray>(MAX_BLOCKS, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?): Boolean {
             return (size > MAX_BLOCKS).also { removed ->
@@ -376,7 +411,7 @@ internal class RemoteRangeBlockCache(
     }
 
     companion object {
-        private const val BLOCK_SIZE = 1024 * 1024L
+        private const val BLOCK_SIZE = 256 * 1024L
         private const val MAX_BLOCKS = 16
         private const val NANOS_PER_MILLISECOND = 1_000_000L
     }

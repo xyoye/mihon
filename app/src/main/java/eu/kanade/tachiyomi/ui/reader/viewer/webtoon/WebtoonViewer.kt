@@ -193,8 +193,13 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      * Destroys this viewer. Called when leaving the reader or swapping viewers.
      */
     override fun destroy() {
+        cancelRemotePageLoads()
         super.destroy()
         scope.cancel()
+    }
+
+    override fun cancelRemotePageLoads() {
+        adapter.cancelRemotePageLoads()
     }
 
     /**
@@ -207,7 +212,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         val currentPageReady = adapter.prioritizeRemotePageLoad(page)
         activity.onPageSelected(page)
         if (currentPageReady) {
-            onRemotePageLoadCompleted(page)
+            onRemotePageDataLoaded(page)
         }
 
         // Preload next chapter once we're within the last 5 pages of the current chapter
@@ -239,7 +244,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      *
      * @param holder Newly bound page Holder.
      */
-    fun onRemotePageLoadCompleted(page: ReaderPage) {
+    fun onRemotePageDataLoaded(page: ReaderPage) {
         if (currentPage != page) return
         adapter.preloadNextRemotePage(page)
     }

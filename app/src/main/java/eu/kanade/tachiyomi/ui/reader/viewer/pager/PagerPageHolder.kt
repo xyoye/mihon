@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.LayoutInflater
 import androidx.core.view.isVisible
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.thirdparty.content.readThirdPartyPageStream
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
@@ -191,9 +192,17 @@ class PagerPageHolder(
         progressIndicator?.setProgress(0)
 
         val streamFn = page.stream ?: return
+        val isRemotePage = isThirdPartyPage()
 
         try {
-            val buffer = runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            val buffer = if (isRemotePage) {
+                readThirdPartyPageStream(streamFn)
+            } else {
+                runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            }
+            if (isRemotePage) {
+                viewer.onRemotePageDataLoaded(page)
+            }
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (source, isAnimated, background) = withContext(Dispatchers.Default) {
                 val source = process(item, buffer)
@@ -222,7 +231,6 @@ class PagerPageHolder(
                 }
                 removeErrorLayout()
                 imageLoadCompleted = true
-                viewer.onRemotePageLoadCompleted(page)
             }
         } catch (e: Throwable) {
             // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.

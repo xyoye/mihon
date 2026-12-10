@@ -173,6 +173,13 @@ class WebtoonAdapter(val viewer: WebtoonViewer) : RecyclerView.Adapter<RecyclerV
     }
 
     /**
+     * Cancels every active remote page read when leaving the reader so background work cannot retain bandwidth.
+     */
+    fun cancelRemotePageLoads() {
+        pageHolders.toList().forEach(WebtoonPageHolder::cancelRemotePageLoad)
+    }
+
+    /**
      * Diff util callback used to dispatch delta updates instead of full dataset changes.
      */
     private class Callback(

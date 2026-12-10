@@ -10,6 +10,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.thirdparty.content.readThirdPartyPageStream
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
@@ -237,9 +238,17 @@ class WebtoonPageHolder(
         progressIndicator.setProgress(0)
 
         val streamFn = page?.stream ?: return
+        val isRemotePage = isThirdPartyPage()
 
         try {
-            val buffer = runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            val buffer = if (isRemotePage) {
+                readThirdPartyPageStream(streamFn)
+            } else {
+                runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            }
+            if (isRemotePage) {
+                page?.let(viewer::onRemotePageDataLoaded)
+            }
             // Splitting and merging decode the image, which is CPU work
             val (source, isAnimated) = withContext(Dispatchers.Default) {
                 val source = process(buffer)
@@ -258,7 +267,6 @@ class WebtoonPageHolder(
                 )
                 removeErrorLayout()
                 imageLoadCompleted = true
-                page?.let(viewer::onRemotePageLoadCompleted)
             }
         } catch (e: Throwable) {
             // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.
