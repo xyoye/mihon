@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
 import androidx.core.view.isVisible
+import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
@@ -16,8 +17,11 @@ import eu.kanade.tachiyomi.widget.ViewPagerAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -61,8 +65,13 @@ class PagerPageHolder(
      */
     private var loadJob: Job? = null
 
+    // A fully read remote page does not need another request after page switching.
+    private var imageLoadCompleted = false
+
     init {
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        if (!isThirdPartyPage()) {
+            startPageLoad()
+        }
     }
 
     /**
@@ -73,6 +82,41 @@ class PagerPageHolder(
         super.onDetachedFromWindow()
         loadJob?.cancel()
         loadJob = null
+    }
+
+    /**
+     * Raises loading priority for the current remote page and returns whether it is already fully read.
+     *
+     * @return True when the page has been read completely.
+     */
+    fun prioritizeRemotePageLoad(): Boolean {
+        if (!isThirdPartyPage()) return false
+        startPageLoad()
+        return imageLoadCompleted
+    }
+
+    /** Cancels reads for non-current remote pages so underlying Range requests are cancelled synchronously. */
+    fun cancelRemotePageLoad() {
+        if (!isThirdPartyPage() || imageLoadCompleted) return
+        loadJob?.cancel()
+        loadJob = null
+    }
+
+    /** Stops this holder's remote network read. */
+    fun preloadRemotePage() {
+        if (!isThirdPartyPage()) return
+        startPageLoad()
+    }
+
+    /** Starts page-state collection and image reading without creating duplicate tasks for the same holder. */
+    private fun startPageLoad() {
+        if (loadJob?.isActive == true || imageLoadCompleted) return
+        loadJob = scope.launch { loadPageAndProcessStatus() }
+    }
+
+    /** Gives the current page priority in the source bridge. */
+    private fun isThirdPartyPage(): Boolean {
+        return page.chapter.pageLoader is ThirdPartyPageLoader
     }
 
     private fun initProgressIndicator() {
@@ -149,7 +193,7 @@ class PagerPageHolder(
         val streamFn = page.stream ?: return
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            val buffer = runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (source, isAnimated, background) = withContext(Dispatchers.Default) {
                 val source = process(item, buffer)
@@ -177,8 +221,12 @@ class PagerPageHolder(
                     pageBackground = background
                 }
                 removeErrorLayout()
+                imageLoadCompleted = true
+                viewer.onRemotePageLoadCompleted(page)
             }
         } catch (e: Throwable) {
+            // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.
+            currentCoroutineContext().ensureActive()
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) {
                 setError(e)

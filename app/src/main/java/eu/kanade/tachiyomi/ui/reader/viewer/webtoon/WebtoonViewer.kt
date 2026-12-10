@@ -204,7 +204,11 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     private fun onPageSelected(page: ReaderPage, allowPreload: Boolean) {
         val pages = page.chapter.pages ?: return
         logcat { "onPageSelected: ${page.number}/${pages.size}" }
+        val currentPageReady = adapter.prioritizeRemotePageLoad(page)
         activity.onPageSelected(page)
+        if (currentPageReady) {
+            onRemotePageLoadCompleted(page)
+        }
 
         // Preload next chapter once we're within the last 5 pages of the current chapter
         val inPreloadRange = pages.size - page.number < 5
@@ -217,6 +221,27 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                 activity.requestPreloadChapter(transitionChapter)
             }
         }
+    }
+
+    /**
+     * Synchronizes current-page priority after holder binding, covering RecyclerView's scroll-before-bind ordering.
+     *
+     * @param holder Newly bound page Holder.
+     */
+    fun onRemotePageHolderBound(holder: WebtoonPageHolder) {
+        if (holder.page == currentPage) {
+            holder.prioritizeRemotePageLoad()
+        }
+    }
+
+    /**
+     * Restores background prefetch for the next page after the current remote page is read completely.
+     *
+     * @param holder Newly bound page Holder.
+     */
+    fun onRemotePageLoadCompleted(page: ReaderPage) {
+        if (currentPage != page) return
+        adapter.preloadNextRemotePage(page)
     }
 
     /**

@@ -226,6 +226,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     private fun onReaderPageSelected(page: ReaderPage, allowPreload: Boolean, forward: Boolean) {
         val pages = page.chapter.pages ?: return
         logcat { "onReaderPageSelected: ${page.number}/${pages.size}" }
+        prioritizeRemotePageLoad(page)
         activity.onPageSelected(page)
 
         // Notify holder of page change
@@ -242,6 +243,45 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
             logcat { "Request preload next chapter because we're at page ${page.number} of ${pages.size}" }
             adapter.nextTransition?.to?.let(activity::requestPreloadChapter)
         }
+    }
+
+    /**
+     * Keeps only the current remote page read active so off-screen pages cannot compete for network priority.
+     *
+     * @param page The currently selected page.
+     */
+    private fun prioritizeRemotePageLoad(page: ReaderPage) {
+        var currentPageReady = false
+        pager.children
+            .filterIsInstance<PagerPageHolder>()
+            .forEach { holder ->
+                if (holder.page == page) {
+                    currentPageReady = holder.prioritizeRemotePageLoad()
+                } else {
+                    holder.cancelRemotePageLoad()
+                }
+            }
+        if (currentPageReady) {
+            onRemotePageLoadCompleted(page)
+        }
+    }
+
+    /**
+     * Restores background prefetch for adjacent pages after the current remote page is read completely.
+     *
+     * @param page The currently selected page.
+     */
+    fun onRemotePageLoadCompleted(page: ReaderPage) {
+        if (currentPage != page) return
+        val currentPosition = adapter.items.indexOf(page)
+        if (currentPosition < 0) return
+        pager.children
+            .filterIsInstance<PagerPageHolder>()
+            .filter { holder ->
+                val position = adapter.items.indexOf(holder.page)
+                position >= 0 && kotlin.math.abs(position - currentPosition) == 1
+            }
+            .forEach(PagerPageHolder::preloadRemotePage)
     }
 
     /**

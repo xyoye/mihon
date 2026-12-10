@@ -31,6 +31,9 @@ class WebtoonAdapter(val viewer: WebtoonViewer) : RecyclerView.Adapter<RecyclerV
      */
     private var readerThemedContext = viewer.activity.createReaderThemeContext()
 
+    // Tracks bound or pooled page holders so page skips can cancel stale remote reads.
+    private val pageHolders = mutableSetOf<WebtoonPageHolder>()
+
     /**
      * Updates this adapter with the given [chapters]. It handles setting a few pages of the
      * next/previous chapter to allow seamless transitions.
@@ -119,7 +122,11 @@ class WebtoonAdapter(val viewer: WebtoonViewer) : RecyclerView.Adapter<RecyclerV
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val item = items[position]
         when (holder) {
-            is WebtoonPageHolder -> holder.bind(item as ReaderPage)
+            is WebtoonPageHolder -> {
+                pageHolders += holder
+                holder.bind(item as ReaderPage)
+                viewer.onRemotePageHolderBound(holder)
+            }
             is WebtoonTransitionHolder -> holder.bind(item as ChapterTransition)
         }
     }
@@ -129,9 +136,40 @@ class WebtoonAdapter(val viewer: WebtoonViewer) : RecyclerView.Adapter<RecyclerV
      */
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         when (holder) {
-            is WebtoonPageHolder -> holder.recycle()
+            is WebtoonPageHolder -> {
+                pageHolders -= holder
+                holder.recycle()
+            }
             is WebtoonTransitionHolder -> holder.recycle()
         }
+    }
+
+    /**
+     * Cancels remote reads for non-current pages while allowing persisted-page decoding to continue.
+     *
+     * @param page The currently selected page.
+     * @return True when the current page has been read completely.
+     */
+    fun prioritizeRemotePageLoad(page: ReaderPage): Boolean {
+        var currentPageReady = false
+        pageHolders.toList().forEach { holder ->
+            if (holder.page == page) {
+                currentPageReady = holder.prioritizeRemotePageLoad()
+            } else {
+                holder.cancelRemotePageLoad()
+            }
+        }
+        return currentPageReady
+    }
+
+    /**
+     * Starts background prefetch for the next page in reading direction after the current remote page is read.
+     *
+     * @param page The currently selected page.
+     */
+    fun preloadNextRemotePage(page: ReaderPage) {
+        val nextPage = items.getOrNull(items.indexOf(page) + 1) as? ReaderPage ?: return
+        pageHolders.firstOrNull { it.page == nextPage }?.preloadRemotePage()
     }
 
     /**

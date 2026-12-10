@@ -9,6 +9,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
@@ -20,8 +21,11 @@ import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -69,7 +73,8 @@ class WebtoonPageHolder(
     /**
      * Page of a chapter.
      */
-    private var page: ReaderPage? = null
+    var page: ReaderPage? = null
+        private set
 
     private val scope = MainScope()
 
@@ -77,6 +82,9 @@ class WebtoonPageHolder(
      * Job for loading the page.
      */
     private var loadJob: Job? = null
+
+    // A fully read remote page does not need another request after page switching.
+    private var imageLoadCompleted = false
 
     init {
         refreshLayoutParams()
@@ -90,10 +98,52 @@ class WebtoonPageHolder(
      * Binds the given [page] with this view holder, subscribing to its state.
      */
     fun bind(page: ReaderPage) {
+        val pageChanged = this.page != page
         this.page = page
         loadJob?.cancel()
-        loadJob = scope.launch { loadPageAndProcessStatus() }
+        loadJob = null
+        if (pageChanged) {
+            imageLoadCompleted = false
+        }
+        if (!isThirdPartyPage()) {
+            startPageLoad()
+        }
         refreshLayoutParams()
+    }
+
+    /**
+     * Raises loading priority for the current remote page and returns whether it is already fully read.
+     *
+     * @return True when the page has been read completely.
+     */
+    fun prioritizeRemotePageLoad(): Boolean {
+        if (!isThirdPartyPage()) return false
+        startPageLoad()
+        return imageLoadCompleted
+    }
+
+    /** Cancels reads for non-current remote pages so underlying Range requests are cancelled synchronously. */
+    fun cancelRemotePageLoad() {
+        if (!isThirdPartyPage() || imageLoadCompleted) return
+        loadJob?.cancel()
+        loadJob = null
+    }
+
+    /** Stops this holder's remote network read. */
+    fun preloadRemotePage() {
+        if (!isThirdPartyPage()) return
+        startPageLoad()
+    }
+
+    /** Starts page-state collection and image reading without creating duplicate tasks for the same holder. */
+    private fun startPageLoad() {
+        if (loadJob?.isActive == true || imageLoadCompleted) return
+        loadJob = scope.launch { loadPageAndProcessStatus() }
+    }
+
+    /** Gives the current page priority in the source bridge. */
+    private fun isThirdPartyPage(): Boolean {
+        return page?.chapter?.pageLoader is ThirdPartyPageLoader
     }
 
     private fun refreshLayoutParams() {
@@ -113,6 +163,8 @@ class WebtoonPageHolder(
     override fun recycle() {
         loadJob?.cancel()
         loadJob = null
+        imageLoadCompleted = false
+        page = null
 
         removeErrorLayout()
         frame.recycle()
@@ -187,7 +239,7 @@ class WebtoonPageHolder(
         val streamFn = page?.stream ?: return
 
         try {
-            val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
+            val buffer = runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
             // Splitting and merging decode the image, which is CPU work
             val (source, isAnimated) = withContext(Dispatchers.Default) {
                 val source = process(buffer)
@@ -205,8 +257,12 @@ class WebtoonPageHolder(
                     ),
                 )
                 removeErrorLayout()
+                imageLoadCompleted = true
+                page?.let(viewer::onRemotePageLoadCompleted)
             }
         } catch (e: Throwable) {
+            // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.
+            currentCoroutineContext().ensureActive()
             logcat(LogPriority.ERROR, e)
             withContext(Dispatchers.Main) {
                 setError(e)

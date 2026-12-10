@@ -7,16 +7,26 @@ import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
 import com.xyoye.mihon.thirdparty.archive.ProxyFileDescriptorArchiveReader
+import com.xyoye.mihon.thirdparty.archive.RemoteZipArchiveReader
+import com.xyoye.mihon.thirdparty.archive.RemoteZipEntry
+import com.xyoye.mihon.thirdparty.archive.UnsupportedZipCompressionException
 import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
+import com.xyoye.mihon.thirdparty.webdav.WebDavRangeStreamOutcome
+import com.xyoye.mihon.thirdparty.webdav.WebDavRangeStreamResult
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import tachiyomi.core.common.util.system.ImageUtil
+import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.Volatile
 import kotlin.math.ceil
 
@@ -60,10 +70,19 @@ private class RemoteArchivePageLoader(
     override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
 
-    // Proxy callbacks must run on a dedicated thread so archive reads cannot block the main thread.
-    private val callbackThread = HandlerThread("xyoye-webdav-range").apply { start() }
-    private val reader: ProxyFileDescriptorArchiveReader
+    private val context = context.applicationContext
     private val rangeCache: RemoteRangeBlockCache
+    private val rangeReadLock = Any()
+    private val zipReader: RemoteZipArchiveReader
+    private val streamOpenCount = AtomicInteger()
+    private val entryStreamCompletedCount = AtomicInteger()
+    private val entryStreamCancelledCount = AtomicInteger()
+    private val entryStreamFailedCount = AtomicInteger()
+    private val entryStreamTransferredBytes = AtomicLong()
+
+    // Non-standard compression and unusual archives continue through the libarchive-compatible path.
+    private var fallbackCallbackThread: HandlerThread? = null
+    private var fallbackReader: ProxyFileDescriptorArchiveReader? = null
 
     // Use one total budget until initial open succeeds, then restore per-request instance timeouts for normal reading.
     private val timeoutPolicy = RemoteReadTimeoutPolicy(chapter.source.timeoutSeconds)
@@ -76,9 +95,129 @@ private class RemoteArchivePageLoader(
             )
             client.readRange(requestConfig, chapter.pathSegments, start, end)
         }
+        zipReader = RemoteZipArchiveReader(size) { offset, requestedSize ->
+            readRangeBlocking(offset, requestedSize)
+        }
+    }
+
+    override suspend fun getPages(): List<ReaderPage> {
+        val pages = try {
+            zipReader.readEntries()
+                .asSequence()
+                .filter { it.isFile && ImageUtil.isImage(it.name) { openZipEntry(it) } }
+                .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
+                .mapIndexed { index, entry ->
+                    ReaderPage(index).apply {
+                        stream = { openZipEntry(entry) }
+                        status = Page.State.Ready
+                    }
+                }
+                .toList()
+        } catch (error: IOException) {
+            // Preserve libarchive fallback for malformed central directories so existing CBZ compatibility is not narrowed.
+            getFallbackPages()
+        }
+        timeoutPolicy.completeOpening()
+        return pages
+    }
+
+    /** Archives that cannot use the direct central-directory reader. */
+    private fun getFallbackPages(): List<ReaderPage> {
+        return getFallbackReader().useEntries { entries ->
+            entries
+                .filter { it.isFile && ImageUtil.isImage(it.name) { openTrackedFallbackEntry(it.name) } }
+                .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
+                .mapIndexed { index, entry ->
+                    ReaderPage(index).apply {
+                        stream = { openTrackedFallbackEntry(entry.name) }
+                        status = Page.State.Ready
+                    }
+                }
+                .toList()
+        }
+    }
+
+    override fun recycle() {
+        super.recycle()
+        fallbackReader?.close()
+        fallbackCallbackThread?.quitSafely()
+        logcat {
+            "Third-party remote CBZ session: page streams opened=${streamOpenCount.get()}, " +
+                "entry streams=completed ${entryStreamCompletedCount.get()}/" +
+                "cancelled ${entryStreamCancelledCount.get()}/" +
+                "failed ${entryStreamFailedCount.get()}/" +
+                "fetched ${entryStreamTransferredBytes.get()} B, ${rangeCache.diagnostics()}"
+        }
+    }
+
+    /** Opens a ZIP entry by central-directory offset and falls back to libarchive for unsupported compression. */
+    private fun openZipEntry(entry: RemoteZipEntry): InputStream {
+        val stream = try {
+            zipReader.openInputStream(entry) { offset, length ->
+                require(length > 0L) { "ZIP entry compressed data must not be empty" }
+                val requestConfig = chapter.source.copy(
+                    timeoutSeconds = timeoutPolicy.requestTimeoutSeconds(),
+                )
+                client.openRangeStream(
+                    config = requestConfig,
+                    pathSegments = chapter.pathSegments,
+                    startInclusive = offset,
+                    endInclusive = Math.addExact(offset, length - 1L),
+                    onResult = ::recordEntryStreamResult,
+                )
+            }
+        } catch (error: UnsupportedZipCompressionException) {
+            // Unsupported algorithms still use libarchive while the outer coordinator retains caching and deduplication.
+            openFallbackEntry(entry.name)
+        }
+        streamOpenCount.incrementAndGet()
+        return stream
+    }
+
+    /**
+     * Aggregates terminal state and actual network traffic for session diagnostics.
+     *
+     * @param result Final result for one entry stream.
+     */
+    private fun recordEntryStreamResult(result: WebDavRangeStreamResult) {
+        entryStreamTransferredBytes.addAndGet(result.transferredBytes)
+        when (result.outcome) {
+            // Page stream completed in full.
+            WebDavRangeStreamOutcome.COMPLETED -> entryStreamCompletedCount.incrementAndGet()
+
+            // Page stream closed early by a page jump or reader exit.
+            WebDavRangeStreamOutcome.CANCELLED -> entryStreamCancelledCount.incrementAndGet()
+
+            // Network, protocol, or response-length failure.
+            WebDavRangeStreamOutcome.FAILED -> entryStreamFailedCount.incrementAndGet()
+        }
+    }
+
+    /** Opens the named archive entry through libarchive. */
+    private fun openFallbackEntry(name: String): InputStream {
+        return getFallbackReader().getInputStream(name) ?: throw IOException("Missing ZIP entry $name")
+    }
+
+    /** Opens an archive entry and counts libarchive page streams. */
+    private fun openTrackedFallbackEntry(name: String): InputStream {
+        return openFallbackEntry(name).also { streamOpenCount.incrementAndGet() }
+    }
+
+    /** Gets the lazily created libarchive reader. */
+    private fun getFallbackReader(): ProxyFileDescriptorArchiveReader {
+        fallbackReader?.let { return it }
+        return synchronized(this) {
+            fallbackReader ?: createFallbackReader().also { fallbackReader = it }
+        }
+    }
+
+    /** Creates a libarchive-compatible reader backed by a proxy file descriptor. */
+    private fun createFallbackReader(): ProxyFileDescriptorArchiveReader {
+        val size = chapter.resource.contentLength ?: throw IOException("Missing WebDAV content length")
+        val thread = HandlerThread("xyoye-webdav-range-fallback").apply { start() }
+        fallbackCallbackThread = thread
         val storageManager = context.getSystemService(StorageManager::class.java)
-        // On proxy-file failure, regular reads return catchable I/O errors, while mmap escalates page faults to SIGBUS.
-        reader = ProxyFileDescriptorArchiveReader {
+        return ProxyFileDescriptorArchiveReader {
             storageManager.openProxyFileDescriptor(
                 ParcelFileDescriptor.MODE_READ_ONLY,
                 object : ProxyFileDescriptorCallback() {
@@ -86,39 +225,23 @@ private class RemoteArchivePageLoader(
 
                     override fun onRead(offset: Long, requestedSize: Int, data: ByteArray): Int {
                         if (offset >= size) return 0
-                        val bytes = runBlocking { rangeCache.read(offset, requestedSize) }
+                        val bytes = readRangeBlocking(offset, requestedSize)
                         bytes.copyInto(data)
                         return bytes.size
                     }
 
                     override fun onRelease() = Unit
                 },
-                Handler(callbackThread.looper),
+                Handler(thread.looper),
             )
         }
     }
 
-    override suspend fun getPages(): List<ReaderPage> {
-        val pages = reader.useEntries { entries ->
-            entries
-                .filter { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
-                .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
-                .mapIndexed { index, entry ->
-                    ReaderPage(index).apply {
-                        stream = { reader.getInputStream(entry.name)!! }
-                        status = Page.State.Ready
-                    }
-                }
-                .toList()
+    /** Serializes session-cache access so concurrent page reads cannot corrupt LRU state. */
+    private fun readRangeBlocking(offset: Long, requestedSize: Int): ByteArray {
+        return synchronized(rangeReadLock) {
+            runBlocking { rangeCache.read(offset, requestedSize) }
         }
-        timeoutPolicy.completeOpening()
-        return pages
-    }
-
-    override fun recycle() {
-        super.recycle()
-        reader.close()
-        callbackThread.quitSafely()
     }
 }
 
@@ -171,9 +294,24 @@ internal class RemoteRangeBlockCache(
     private val fileSize: Long,
     private val fetch: suspend (start: Long, endInclusive: Long) -> ByteArray,
 ) {
-    // Retain at most 4 MiB per reader session so large chapter indexes cannot cause unbounded memory growth.
+    private var readCount = 0L
+    private var requestedBytes = 0L
+    private var blockHitCount = 0L
+    private var blockMissCount = 0L
+    private var fetchedBytes = 0L
+    private var evictionCount = 0L
+    private var rangeFailureCount = 0L
+    private var rangeCancellationCount = 0L
+    private var rangeElapsedNanos = 0L
+    private var maxRangeElapsedNanos = 0L
+
+    // Initial performance baseline: retain at most 16 MiB per reader session to balance sequential throughput and memory use.
     private val blocks = object : LinkedHashMap<Long, ByteArray>(MAX_BLOCKS, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) = size > MAX_BLOCKS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?): Boolean {
+            return (size > MAX_BLOCKS).also { removed ->
+                if (removed) evictionCount++
+            }
+        }
     }
 
     /**
@@ -186,13 +324,20 @@ internal class RemoteRangeBlockCache(
     suspend fun read(offset: Long, requestedSize: Int): ByteArray {
         if (offset >= fileSize || requestedSize <= 0) return ByteArray(0)
         val outputSize = requestedSize.toLong().coerceAtMost(fileSize - offset).toInt()
+        readCount++
+        requestedBytes += outputSize
         val output = ByteArray(outputSize)
         var copied = 0
         while (copied < outputSize) {
             val position = offset + copied
             val blockIndex = position / BLOCK_SIZE
             val blockOffset = (position % BLOCK_SIZE).toInt()
-            val block = blocks[blockIndex] ?: loadBlock(blockIndex).also { blocks[blockIndex] = it }
+            val block = blocks[blockIndex]?.also {
+                blockHitCount++
+            } ?: run {
+                blockMissCount++
+                loadBlock(blockIndex).also { blocks[blockIndex] = it }
+            }
             val count = (outputSize - copied).coerceAtMost(block.size - blockOffset)
             block.copyInto(output, copied, blockOffset, blockOffset + count)
             copied += count
@@ -204,12 +349,36 @@ internal class RemoteRangeBlockCache(
     private suspend fun loadBlock(blockIndex: Long): ByteArray {
         val start = blockIndex * BLOCK_SIZE
         val end = (start + BLOCK_SIZE - 1).coerceAtMost(fileSize - 1)
-        return fetch(start, end)
+        val startedAt = System.nanoTime()
+        return try {
+            fetch(start, end).also { fetchedBytes += it.size }
+        } catch (error: CancellationException) {
+            rangeCancellationCount++
+            throw error
+        } catch (error: Throwable) {
+            rangeFailureCount++
+            throw error
+        } finally {
+            val elapsed = System.nanoTime() - startedAt
+            rangeElapsedNanos += elapsed
+            maxRangeElapsedNanos = maxOf(maxRangeElapsedNanos, elapsed)
+        }
+    }
+
+    /** Returns Range-request and cache-hit diagnostics for the current reading session. */
+    fun diagnostics(): String {
+        val rangeCount = blockMissCount
+        val averageRangeMillis = if (rangeCount == 0L) 0L else rangeElapsedNanos / rangeCount / NANOS_PER_MILLISECOND
+        return "reads=$readCount/$requestedBytes B, " +
+            "cache hits=$blockHitCount, cache misses=$blockMissCount, evictions=$evictionCount, " +
+            "ranges=$rangeCount/cancelled=$rangeCancellationCount/failed=$rangeFailureCount/fetched=$fetchedBytes B/" +
+            "average=$averageRangeMillis ms/max=${maxRangeElapsedNanos / NANOS_PER_MILLISECOND} ms"
     }
 
     companion object {
-        private const val BLOCK_SIZE = 256 * 1024L
+        private const val BLOCK_SIZE = 1024 * 1024L
         private const val MAX_BLOCKS = 16
+        private const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }
 

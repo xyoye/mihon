@@ -8,7 +8,10 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -18,8 +21,10 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -147,10 +152,47 @@ class WebDavClient(
             .header("Range", "bytes=$startInclusive-$endInclusive")
             .get()
             .build()
-        return execute(config, request) { response ->
+        return executeCancellable(config, request) { response ->
             if (response.code != 206) throw WebDavException.Protocol("WebDAV server does not support byte ranges")
             response.body.bytes()
         }
+    }
+
+    /**
+     * Opens a remote file interval as one continuous HTTP Range response.
+     *
+     * Streaming disables total call timeout while retaining connect and idle-read timeouts, so large pages are not interrupted during active transfer.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param response HTTP response.
+     * @param onResult Final stream-state callback.
+     * @param onResult Final stream-state callback.
+     * @return Response-body stream cancellable by close or thread interruption.
+     */
+    internal fun openRangeStream(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        startInclusive: Long,
+        endInclusive: Long,
+        onResult: (WebDavRangeStreamResult) -> Unit,
+    ): InputStream {
+        require(startInclusive >= 0 && endInclusive >= startInclusive)
+        val request = request(config, pathSegments)
+            .header("Range", "bytes=$startInclusive-$endInclusive")
+            .get()
+            .build()
+        return WebDavRangeInputStream(
+            call = newStreamingCall(config, request),
+            expectedLength = endInclusive - startInclusive + 1,
+            validateResponse = { response ->
+                if (response.code != 206) {
+                    throw WebDavException.Protocol("WebDAV server does not support byte ranges")
+                }
+            },
+            mapError = ::mapException,
+            onResult = onResult,
+        )
     }
 
     /**
@@ -321,18 +363,109 @@ class WebDavClient(
         consume: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         try {
-            baseClient.newBuilder()
-                .connectTimeout(config.timeoutSeconds.seconds)
-                .readTimeout(config.timeoutSeconds.seconds)
-                .callTimeout(config.timeoutSeconds.seconds)
-                .build()
-                .newCall(request)
+            newCall(config, request)
                 .await()
                 .use(consume)
         } catch (error: InterruptedIOException) {
             throw WebDavException.Timeout(error)
         } catch (error: IOException) {
             throw WebDavException.Network(error)
+        }
+    }
+
+    /**
+     * Keeps coroutine cancellation linked to the OkHttp call until response consumption finishes.
+     *
+     * @param config Instance configuration.
+     * @param request Built request.
+     * @param consume Response consumer that must finish body reads before returning.
+     * @return Consumer result.
+     */
+    private suspend fun <T> executeCancellable(
+        config: ThirdPartySourceConfig,
+        request: Request,
+        consume: (Response) -> T,
+    ): T {
+        try {
+            val call = newCall(config, request)
+            return suspendCancellableCoroutine { continuation ->
+                // Resume the coroutine only after body consumption, keeping cancellation able to close the active socket.
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(
+                    object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            val token = continuation.tryResumeWithException(mapException(e))
+                            if (token != null) {
+                                continuation.completeResume(token)
+                            }
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            response.use {
+                                runCatching { consume(it) }
+                                    .onSuccess { value ->
+                                        val token = continuation.tryResume(value)
+                                        if (token != null) {
+                                            continuation.completeResume(token)
+                                        }
+                                    }
+                                    .onFailure { error ->
+                                        val token = continuation.tryResumeWithException(mapException(error))
+                                        if (token != null) {
+                                            continuation.completeResume(token)
+                                        }
+                                    }
+                            }
+                        }
+                    },
+                )
+            }
+        } catch (error: InterruptedIOException) {
+            throw WebDavException.Timeout(error)
+        } catch (error: IOException) {
+            throw WebDavException.Network(error)
+        }
+    }
+
+    /**
+     * Creates a normal request to use the instance timeout.
+     *
+     * @param config Instance configuration.
+     * @param request Built request.
+     * @return OkHttp call.
+     */
+    private fun newCall(config: ThirdPartySourceConfig, request: Request): Call {
+        return baseClient.newBuilder()
+            .connectTimeout(config.timeoutSeconds.seconds)
+            .readTimeout(config.timeoutSeconds.seconds)
+            .callTimeout(config.timeoutSeconds.seconds)
+            .build()
+            .newCall(request)
+    }
+
+    /**
+     * Creates a streaming call for continuous transfer of large pages.
+     *
+     * @param config Instance configuration.
+     * @param request Built request.
+     * @return OkHttp call with no total transfer timeout.
+     */
+    private fun newStreamingCall(config: ThirdPartySourceConfig, request: Request): Call {
+        return baseClient.newBuilder()
+            .connectTimeout(config.timeoutSeconds.seconds)
+            .readTimeout(config.timeoutSeconds.seconds)
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+            .newCall(request)
+    }
+
+    /** Maps WebDAV network failures to stable domain errors while preserving already classified protocol and authentication errors. */
+    private fun mapException(error: Throwable): Throwable {
+        return when (error) {
+            is WebDavException -> error
+            is InterruptedIOException -> WebDavException.Timeout(error)
+            is IOException -> WebDavException.Network(error)
+            else -> error
         }
     }
 
