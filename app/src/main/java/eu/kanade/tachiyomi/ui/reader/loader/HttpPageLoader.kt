@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class HttpPageLoader(
     private val chapter: ReaderChapter,
+    private val mangaTitle: String,
     private val source: HttpSource,
     private val chapterCache: ChapterCache,
     private val appScope: CoroutineScope,
@@ -42,7 +43,7 @@ internal class HttpPageLoader(
      */
     override suspend fun getPages(): List<ReaderPage> {
         val pages = try {
-            chapterCache.getFreshPageListFromCache(chapter.chapter)
+            chapterCache.getFreshPageListFromCache(mangaTitle, chapter.chapter, source.id)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
@@ -114,7 +115,7 @@ internal class HttpPageLoader(
                 try {
                     // Convert to pages without reader information
                     val pagesToSave = pages.map { Page(it.index, it.url, it.imageUrl) }
-                    chapterCache.putPageListToCache(chapter.chapter, source.id, pagesToSave)
+                    chapterCache.putPageListToCache(mangaTitle, chapter.chapter, source.id, pagesToSave)
                 } catch (e: Throwable) {
                     if (e is CancellationException) {
                         throw e

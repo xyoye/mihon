@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.content
 
+import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.model.ThirdPartyChapterMatchLevel
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import io.kotest.matchers.shouldBe
@@ -89,7 +90,7 @@ class ThirdPartyChapterMatcherTest {
                 "${listOfNotNull(chapterScanlator, chapterName).joinToString("_")}.cbz",
             )
         }
-        return Fixture(ThirdPartyChapterMatcher(downloadProvider), chapter)
+        return Fixture(ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)), chapter)
     }
 
     /**

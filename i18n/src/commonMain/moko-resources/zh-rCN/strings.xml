@@ -1057,8 +1057,7 @@
     <string name="xyoye_reader_cache_overview">缓存概览</string>
     <string name="xyoye_reader_cache_calculating">正在统计缓存占用…</string>
     <string name="xyoye_reader_cache_used_of_limit">已使用 %1$s，共 %2$s</string>
-    <string name="xyoye_reader_cache_plugin_usage">插件源页面：%1$s</string>
-    <string name="xyoye_reader_cache_third_party_usage">第三方源页面：%1$s</string>
+    <string name="xyoye_reader_cache_page_usage">缓存页面：%1$s</string>
     <string name="xyoye_reader_cache_metadata_usage">章节元数据：%1$s</string>
     <string name="xyoye_reader_cache_policy">缓存策略</string>
     <string name="xyoye_reader_cache_size">磁盘缓存大小</string>
@@ -1071,15 +1070,11 @@
     <string name="xyoye_reader_cache_value_invalid">请输入支持范围内的数值</string>
     <string name="xyoye_reader_cache_cleanup">缓存清理</string>
     <string name="xyoye_reader_cache_clear_expired">清理已过期缓存</string>
-    <string name="xyoye_reader_cache_clear_plugin">清理插件源缓存</string>
-    <string name="xyoye_reader_cache_clear_third_party">清理第三方源缓存</string>
     <string name="xyoye_reader_cache_clear_all">清理全部阅读缓存</string>
     <string name="xyoye_reader_cache_clear_expired_confirm">确定清理所有已超过保留时间的缓存吗？</string>
     <string name="xyoye_reader_cache_clear_confirm">确定清理%1$s吗？当前占用 %2$s。</string>
     <string name="xyoye_reader_cache_clear_result">已清理 %1$d 个条目，释放 %2$s</string>
     <string name="xyoye_reader_cache_expired_scope">已过期缓存</string>
-    <string name="xyoye_reader_cache_plugin_scope">插件源缓存</string>
-    <string name="xyoye_reader_cache_third_party_scope">第三方源缓存</string>
     <string name="xyoye_reader_cache_all_scope">全部阅读缓存</string>
     <string name="xyoye_reader_cache_advanced">高级选项</string>
     <string name="xyoye_reader_cache_clear_on_launch_summary">此选项会增加网络流量，通常无需开启</string>

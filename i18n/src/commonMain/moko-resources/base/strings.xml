@@ -1190,8 +1190,7 @@
     <string name="xyoye_reader_cache_overview">Cache overview</string>
     <string name="xyoye_reader_cache_calculating">Calculating cache usage…</string>
     <string name="xyoye_reader_cache_used_of_limit">%1$s used of %2$s</string>
-    <string name="xyoye_reader_cache_plugin_usage">Extension pages: %1$s</string>
-    <string name="xyoye_reader_cache_third_party_usage">Third-party pages: %1$s</string>
+    <string name="xyoye_reader_cache_page_usage">Cached pages: %1$s</string>
     <string name="xyoye_reader_cache_metadata_usage">Chapter metadata: %1$s</string>
     <string name="xyoye_reader_cache_policy">Cache policy</string>
     <string name="xyoye_reader_cache_size">Disk cache size</string>
@@ -1204,15 +1203,11 @@
     <string name="xyoye_reader_cache_value_invalid">Enter a value within the supported range</string>
     <string name="xyoye_reader_cache_cleanup">Cache cleanup</string>
     <string name="xyoye_reader_cache_clear_expired">Clear expired cache</string>
-    <string name="xyoye_reader_cache_clear_plugin">Clear extension cache</string>
-    <string name="xyoye_reader_cache_clear_third_party">Clear third-party cache</string>
     <string name="xyoye_reader_cache_clear_all">Clear all reader cache</string>
     <string name="xyoye_reader_cache_clear_expired_confirm">Clear all cache entries that have exceeded the retention period?</string>
     <string name="xyoye_reader_cache_clear_confirm">Clear %1$s? Currently using %2$s.</string>
     <string name="xyoye_reader_cache_clear_result">Cleared %1$d entries and released %2$s</string>
     <string name="xyoye_reader_cache_expired_scope">expired cache</string>
-    <string name="xyoye_reader_cache_plugin_scope">extension cache</string>
-    <string name="xyoye_reader_cache_third_party_scope">third-party cache</string>
     <string name="xyoye_reader_cache_all_scope">all reader cache</string>
     <string name="xyoye_reader_cache_advanced">Advanced</string>
     <string name="xyoye_reader_cache_clear_on_launch_summary">This increases network usage and is normally unnecessary</string>

@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.content
 
+import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceSettings
@@ -69,7 +70,7 @@ class ThirdPartyContentResolverTest {
         val resolver = ThirdPartyContentResolver(
             preferences,
             downloadProvider,
-            ThirdPartyChapterMatcher(downloadProvider),
+            ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore,
             webDavClient,
         )
@@ -110,7 +111,7 @@ class ThirdPartyContentResolverTest {
         val resolver = ThirdPartyContentResolver(
             preferences,
             downloadProvider,
-            ThirdPartyChapterMatcher(downloadProvider),
+            ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore,
             webDavClient,
         )

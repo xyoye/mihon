@@ -73,9 +73,10 @@ class ChapterSourceDiagnoser(
             },
         )
         val remote = thirdPartyContentResolver.diagnose(manga, chapter, source)
-        val cachedPages = chapterCache.getLatestManifest(chapter)?.pages.orEmpty()
+        val completeManifest = chapterCache.getCompleteManifest(manga.title, chapter)
+        val cachedPages = (completeManifest ?: chapterCache.getLatestManifest(manga.title, chapter))?.pages.orEmpty()
         val cachedPageCount = cachedPages.count(chapterCache::isPageInCache)
-        val cacheAvailable = cachedPages.isNotEmpty() && cachedPageCount == cachedPages.size
+        val cacheAvailable = completeManifest != null
         val cache = ChapterSourceDiagnostic(
             sourceKind = ContentSourceKind.CACHE,
             sourceName = "Cache",

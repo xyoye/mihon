@@ -6,7 +6,6 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
-import com.xyoye.mihon.cache.ReaderCacheNamespace
 import com.xyoye.mihon.cache.ReaderCacheRepository
 import com.xyoye.mihon.cache.ReaderCachedPage
 import com.xyoye.mihon.thirdparty.archive.ProxyFileDescriptorArchiveReader
@@ -59,14 +58,15 @@ object RemotePageLoaderFactory {
         context: Context,
         chapter: RemoteChapter,
         client: WebDavClient,
+        mangaTitle: String,
         dbChapter: Chapter,
         readerCache: ReaderCacheRepository,
     ): PageLoader {
         return when (chapter.format) {
             ThirdPartyContentFormat.CBZ ->
-                RemoteArchivePageLoader(context, chapter, client, dbChapter, readerCache)
+                RemoteArchivePageLoader(context, chapter, client, mangaTitle, dbChapter, readerCache)
             ThirdPartyContentFormat.IMAGE_DIRECTORY ->
-                RemoteDirectoryPageLoader(chapter, client, dbChapter, readerCache)
+                RemoteDirectoryPageLoader(chapter, client, mangaTitle, dbChapter, readerCache)
         }
     }
 }
@@ -113,6 +113,7 @@ private class RemoteArchivePageLoader(
     context: Context,
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
+    private val mangaTitle: String,
     private val dbChapter: Chapter,
     private val readerCache: ReaderCacheRepository,
 ) : PageLoader(), ThirdPartyPageLoader {
@@ -265,7 +266,7 @@ private class RemoteArchivePageLoader(
 
     /** Saves remote archive page order so a complete cached source can open offline. */
     private fun saveManifest(pages: List<ReaderCachedPage>) {
-        readerCache.saveThirdPartyManifest(dbChapter, pages)
+        readerCache.saveThirdPartyManifest(mangaTitle, dbChapter, chapter.source.id, pages)
     }
 
     /** Converts direct entries into chapter-manifest pages. */
@@ -278,7 +279,6 @@ private class RemoteArchivePageLoader(
         return ReaderCachedPage(
             index = index,
             url = name,
-            namespace = ReaderCacheNamespace.THIRD_PARTY_PAGE,
             cacheKey = pageCacheKey(name),
         )
     }
@@ -480,6 +480,7 @@ internal class RemoteRangeBlockCache(
 private class RemoteDirectoryPageLoader(
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
+    private val mangaTitle: String,
     private val dbChapter: Chapter,
     private val readerCache: ReaderCacheRepository,
 ) : PageLoader(), ThirdPartyPageLoader {
@@ -495,11 +496,10 @@ private class RemoteDirectoryPageLoader(
             ReaderCachedPage(
                 index = index,
                 url = resource.displayName,
-                namespace = ReaderCacheNamespace.THIRD_PARTY_PAGE,
                 cacheKey = pageCacheKey(resource),
             )
         }
-        readerCache.saveThirdPartyManifest(dbChapter, cachedPages)
+        readerCache.saveThirdPartyManifest(mangaTitle, dbChapter, chapter.source.id, cachedPages)
         return resources.mapIndexed { index, resource ->
             ReaderPage(index).apply {
                 stream = {

@@ -204,14 +204,6 @@ object ReaderCacheSettingsScreen : SearchableSettings {
                     onClick = { onClear(ReaderCacheClearScope.EXPIRED) },
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.xyoye_reader_cache_clear_plugin),
-                    onClick = { onClear(ReaderCacheClearScope.PLUGIN) },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.xyoye_reader_cache_clear_third_party),
-                    onClick = { onClear(ReaderCacheClearScope.THIRD_PARTY) },
-                ),
-                Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.xyoye_reader_cache_clear_all),
                     onClick = { onClear(ReaderCacheClearScope.ALL) },
                 ),
@@ -278,16 +270,8 @@ private fun ReaderCacheOverview(stats: ReaderCacheStats?, maxSizeBytes: Long) {
                 )
                 Text(
                     text = stringResource(
-                        MR.strings.xyoye_reader_cache_plugin_usage,
-                        formatBinarySize(stats.pluginBytes),
-                    ),
-                    modifier = Modifier.secondaryItemAlpha(),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text = stringResource(
-                        MR.strings.xyoye_reader_cache_third_party_usage,
-                        formatBinarySize(stats.thirdPartyBytes),
+                        MR.strings.xyoye_reader_cache_page_usage,
+                        formatBinarySize(stats.pageBytes),
                     ),
                     modifier = Modifier.secondaryItemAlpha(),
                     style = MaterialTheme.typography.bodySmall,
@@ -495,14 +479,10 @@ private fun ReaderCacheClearDialog(
     onConfirm: () -> Unit,
 ) {
     val bytes = when (scope) {
-        ReaderCacheClearScope.PLUGIN -> stats?.let { it.pluginBytes + it.pluginMetadataBytes }
-        ReaderCacheClearScope.THIRD_PARTY -> stats?.let { it.thirdPartyBytes + it.thirdPartyMetadataBytes }
         ReaderCacheClearScope.EXPIRED, ReaderCacheClearScope.ALL -> stats?.totalBytes
     } ?: 0L
     val scopeName = when (scope) {
         ReaderCacheClearScope.EXPIRED -> stringResource(MR.strings.xyoye_reader_cache_expired_scope)
-        ReaderCacheClearScope.PLUGIN -> stringResource(MR.strings.xyoye_reader_cache_plugin_scope)
-        ReaderCacheClearScope.THIRD_PARTY -> stringResource(MR.strings.xyoye_reader_cache_third_party_scope)
         ReaderCacheClearScope.ALL -> stringResource(MR.strings.xyoye_reader_cache_all_scope)
     }
     AlertDialog(

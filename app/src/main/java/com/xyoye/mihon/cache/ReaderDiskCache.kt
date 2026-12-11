@@ -36,7 +36,7 @@ class ReaderDiskCache(
     private val root = File(context.cacheDir, ROOT_DIRECTORY)
 
     // The upstream chapter cache will not be reused by the unified cache. Its residual space will be cleared on the first load.
-    private val legacyRoot = File(context.cacheDir, LEGACY_DIRECTORY)
+    private val legacyRoots = LEGACY_DIRECTORIES.map { directory -> File(context.cacheDir, directory) }
 
     // In-process lock to protect entry index, lease count, and cleanup status.
     private val lock = Any()
@@ -206,29 +206,19 @@ class ReaderDiskCache(
         synchronized(lock) {
             loadLocked()
             removeExpiredLocked()
-            var pluginBytes = 0L
-            var thirdPartyBytes = 0L
-            var pluginMetadataBytes = 0L
-            var thirdPartyMetadataBytes = 0L
+            var pageBytes = 0L
+            var metadataBytes = 0L
             entries.values.filterNot { it.pendingDelete }.forEach { entry ->
-                when {
-                    entry.identity.namespace.isManifest &&
-                        entry.identity.namespace.sourceKind == ReaderCacheSourceKind.PLUGIN -> {
-                        pluginMetadataBytes += entry.size
-                    }
-                    entry.identity.namespace.isManifest -> thirdPartyMetadataBytes += entry.size
-                    entry.identity.namespace.sourceKind == ReaderCacheSourceKind.PLUGIN -> pluginBytes += entry.size
-                    else -> thirdPartyBytes += entry.size
+                if (entry.identity.namespace.isMetadata) {
+                    metadataBytes += entry.size
+                } else {
+                    pageBytes += entry.size
                 }
             }
-            val metadataBytes = pluginMetadataBytes + thirdPartyMetadataBytes
             return ReaderCacheStats(
-                totalBytes = pluginBytes + thirdPartyBytes + metadataBytes,
-                pluginBytes = pluginBytes,
-                thirdPartyBytes = thirdPartyBytes,
+                totalBytes = pageBytes + metadataBytes,
+                pageBytes = pageBytes,
                 metadataBytes = metadataBytes,
-                pluginMetadataBytes = pluginMetadataBytes,
-                thirdPartyMetadataBytes = thirdPartyMetadataBytes,
                 entryCount = entries.values.count { !it.pendingDelete },
             )
         }
@@ -248,10 +238,6 @@ class ReaderDiskCache(
             val targets = entries.values.filter { entry ->
                 when (scope) {
                     ReaderCacheClearScope.EXPIRED -> isExpiredLocked(entry)
-                    ReaderCacheClearScope.PLUGIN ->
-                        entry.identity.namespace.sourceKind == ReaderCacheSourceKind.PLUGIN
-                    ReaderCacheClearScope.THIRD_PARTY ->
-                        entry.identity.namespace.sourceKind == ReaderCacheSourceKind.THIRD_PARTY
                     ReaderCacheClearScope.ALL -> true
                 }
             }
@@ -336,7 +322,7 @@ class ReaderDiskCache(
     private fun loadLocked() {
         if (loaded) return
         loaded = true
-        legacyRoot.deleteRecursively()
+        legacyRoots.forEach(File::deleteRecursively)
         ReaderCacheNamespace.entries.forEach { namespace ->
             val directory = File(root, namespace.directoryName)
             directory.listFiles().orEmpty().forEach { file ->
@@ -366,7 +352,7 @@ class ReaderDiskCache(
                 .asSequence()
                 .filter { it.identity != protectedIdentity && !it.pendingDelete }
                 // Page body takes precedence over small manifests for eviction, avoiding situations where the body remains but the chapter structure is lost.
-                .minWithOrNull(compareBy<CacheEntry>({ it.identity.namespace.isManifest }, { it.lastAccessMillis }))
+                .minWithOrNull(compareBy<CacheEntry>({ it.identity.namespace.isMetadata }, { it.lastAccessMillis }))
                 ?: break
             totalSize -= candidate.size
             scheduleRemovalLocked(candidate)
@@ -592,8 +578,8 @@ class ReaderDiskCache(
     }
 
     companion object {
-        private const val ROOT_DIRECTORY = "xyoye_reader_cache"
-        private const val LEGACY_DIRECTORY = "chapter_disk_cache"
+        private const val ROOT_DIRECTORY = "xyoye_reader_cache_v2"
+        private val LEGACY_DIRECTORIES = listOf("xyoye_reader_cache", "chapter_disk_cache")
         private const val TEMP_PREFIX = ".tmp-"
         private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
         private const val TOUCH_INTERVAL_MILLIS = 60L * 60 * 1000

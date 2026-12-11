@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.content
 
+import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceSettings
@@ -200,7 +201,7 @@ class ThirdPartyMangaScannerTest {
             preferences = preferences,
             cacheStore = ThirdPartyMangaScanCacheStore(preferenceStore, json),
             downloadProvider = downloadProvider,
-            chapterMatcher = ThirdPartyChapterMatcher(downloadProvider),
+            chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
             webDavClient = webDavClient,
         )

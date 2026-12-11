@@ -25,34 +25,41 @@ class ChapterCache(
     /**
      * Gets a plugin page list that remains within its network freshness period.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
+     * @param sourceId Current plugin source key.
      * @return Page list.
      * @throws FileNotFoundException When the page list is absent or requires a network refresh.
      */
-    fun getFreshPageListFromCache(chapter: Chapter): List<Page> {
-        return repository.getFreshPluginPages(chapter) ?: throw FileNotFoundException("Fresh page list is unavailable")
+    fun getFreshPageListFromCache(mangaTitle: String, chapter: Chapter, sourceId: Long): List<Page> {
+        return repository.getFreshPluginPages(mangaTitle, chapter, sourceId)
+            ?: throw FileNotFoundException("Fresh page list is unavailable")
     }
 
     /**
      * Gets the most recently saved plugin page list even when it exceeds network freshness.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
+     * @param sourceId Current plugin source key.
      * @return Page list.
      * @throws FileNotFoundException When the page list is absent.
      */
-    fun getPageListFromCache(chapter: Chapter): List<Page> {
-        return repository.getPluginPages(chapter) ?: throw FileNotFoundException("Page list is unavailable")
+    fun getPageListFromCache(mangaTitle: String, chapter: Chapter, sourceId: Long): List<Page> {
+        return repository.getPluginPages(mangaTitle, chapter, sourceId)
+            ?: throw FileNotFoundException("Page list is unavailable")
     }
 
     /**
      * Saves plugin chapter page order and image cache mappings.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
      * @param sourceId Plugin source key.
      * @param pages Page list.
      */
-    fun putPageListToCache(chapter: Chapter, sourceId: Long, pages: List<Page>) {
-        repository.savePluginManifest(chapter, sourceId, pages)
+    fun putPageListToCache(mangaTitle: String, chapter: Chapter, sourceId: Long, pages: List<Page>) {
+        repository.savePluginManifest(mangaTitle, chapter, sourceId, pages)
     }
 
     /**
@@ -94,21 +101,23 @@ class ChapterCache(
     /**
      * Gets the newest chapter manifest that can be read entirely from cache.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
      * @return A complete chapter manifest, or null when any page is missing.
      */
-    fun getCompleteManifest(chapter: Chapter): ReaderChapterManifest? {
-        return repository.getCompleteManifest(chapter)
+    fun getCompleteManifest(mangaTitle: String, chapter: Chapter): ReaderChapterManifest? {
+        return repository.getCompleteManifest(mangaTitle, chapter)
     }
 
     /**
      * Gets the most recently saved plugin or third-party manifest for a chapter.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
      * @return The most recently updated manifest, or null when none exists.
      */
-    fun getLatestManifest(chapter: Chapter): ReaderChapterManifest? {
-        return repository.getLatestManifest(chapter)
+    fun getLatestManifest(mangaTitle: String, chapter: Chapter): ReaderChapterManifest? {
+        return repository.getLatestManifest(mangaTitle, chapter)
     }
 
     /**
@@ -134,11 +143,12 @@ class ChapterCache(
     /**
      * Checks whether the chapter manifest and all page bodies are complete.
      *
+     * @param mangaTitle Manga title.
      * @param chapter Chapter metadata.
      * @return True when the chapter can be opened entirely from cache.
      */
-    fun isChapterFullyCached(chapter: Chapter): Boolean {
-        return repository.isChapterFullyCached(chapter)
+    fun isChapterFullyCached(mangaTitle: String, chapter: Chapter): Boolean {
+        return repository.isChapterFullyCached(mangaTitle, chapter)
     }
 
     /**

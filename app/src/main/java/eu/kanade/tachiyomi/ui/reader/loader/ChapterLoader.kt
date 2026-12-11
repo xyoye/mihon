@@ -149,6 +149,7 @@ class ChapterLoader(
                         context,
                         remote,
                         webDavClient,
+                        manga.title,
                         dbChapter,
                         readerCacheRepository,
                     ),
@@ -197,6 +198,7 @@ class ChapterLoader(
                             context,
                             remote,
                             webDavClient,
+                            manga.title,
                             dbChapter,
                             readerCacheRepository,
                         ),
@@ -219,12 +221,12 @@ class ChapterLoader(
 
     /** Checks whether the chapter manifest and every page body still exist in cache. */
     private fun isChapterFullyCached(chapter: ReaderChapter): Boolean {
-        return chapterCache.isChapterFullyCached(chapter.chapter)
+        return chapterCache.isChapterFullyCached(manga.title, chapter.chapter)
     }
 
     /** Creates a local download chapter loader. */
     private fun createReaderCachePageLoader(chapter: ReaderChapter): PageLoader {
-        val manifest = checkNotNull(chapterCache.getCompleteManifest(chapter.chapter)) {
+        val manifest = checkNotNull(chapterCache.getCompleteManifest(manga.title, chapter.chapter)) {
             "Requested cached chapter is unavailable"
         }
         return ReaderCachePageLoader(manifest, chapterCache)
@@ -250,7 +252,7 @@ class ChapterLoader(
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
-            source is HttpSource -> HttpPageLoader(chapter, source, chapterCache, appScope, canLoadAhead)
+            source is HttpSource -> HttpPageLoader(chapter, manga.title, source, chapterCache, appScope, canLoadAhead)
             source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))
             else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
         }

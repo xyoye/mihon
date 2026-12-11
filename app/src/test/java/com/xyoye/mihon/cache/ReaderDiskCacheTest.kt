@@ -33,7 +33,7 @@ class ReaderDiskCacheTest {
         val expected = byteArrayOf(1, 2, 3, 4)
 
         val actual = cache.openOrCache(
-            ReaderCacheNamespace.THIRD_PARTY_PAGE,
+            ReaderCacheNamespace.PAGE,
             "page",
             expected.size.toLong(),
         ) { ByteArrayInputStream(expected) }.use(InputStreamReader::readAll)
@@ -41,7 +41,7 @@ class ReaderDiskCacheTest {
         assertArrayEquals(expected, actual)
         assertArrayEquals(
             expected,
-            cache.open(ReaderCacheNamespace.THIRD_PARTY_PAGE, "page")?.use(InputStreamReader::readAll),
+            cache.open(ReaderCacheNamespace.PAGE, "page")?.use(InputStreamReader::readAll),
         )
     }
 
@@ -50,12 +50,12 @@ class ReaderDiskCacheTest {
     fun doesNotCommitPartialCacheWhenSourceClosesEarly() = runTest {
         val cache = createCache(this)
         cache.openOrCache(
-            ReaderCacheNamespace.THIRD_PARTY_PAGE,
+            ReaderCacheNamespace.PAGE,
             "page",
             4L,
         ) { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) }.use { it.read() }
 
-        assertFalse(cache.contains(ReaderCacheNamespace.THIRD_PARTY_PAGE, "page"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "page"))
     }
 
     /** Validation of reading hits extends the slide retention time. */
@@ -64,14 +64,14 @@ class ReaderDiskCacheTest {
         val cache = createCache(this)
         var now = 1_000_000L
         cache.nowProvider = { now }
-        cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "page") { it.write(byteArrayOf(1)) }
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1)) }
 
         now += 23 * HOUR_MILLIS
-        assertEquals(1, cache.open(ReaderCacheNamespace.PLUGIN_PAGE, "page")?.use { it.read() })
+        assertEquals(1, cache.open(ReaderCacheNamespace.PAGE, "page")?.use { it.read() })
         now += 23 * HOUR_MILLIS
-        assertTrue(cache.contains(ReaderCacheNamespace.PLUGIN_PAGE, "page"))
+        assertTrue(cache.contains(ReaderCacheNamespace.PAGE, "page"))
         now += 25 * HOUR_MILLIS
-        assertFalse(cache.contains(ReaderCacheNamespace.PLUGIN_PAGE, "page"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "page"))
     }
 
     /** Validation integrity checks do not renew unreaded pages. */
@@ -80,12 +80,12 @@ class ReaderDiskCacheTest {
         val cache = createCache(this)
         var now = 1_000_000L
         cache.nowProvider = { now }
-        cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "page") { it.write(byteArrayOf(1)) }
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1)) }
 
         now += 23 * HOUR_MILLIS
-        assertTrue(cache.contains(ReaderCacheNamespace.PLUGIN_PAGE, "page"))
+        assertTrue(cache.contains(ReaderCacheNamespace.PAGE, "page"))
         now += 2 * HOUR_MILLIS
-        assertFalse(cache.contains(ReaderCacheNamespace.PLUGIN_PAGE, "page"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "page"))
     }
 
     /** Priority is given to the elimination of older page text when authentication capacity limits are exceeded. */
@@ -94,28 +94,28 @@ class ReaderDiskCacheTest {
         val cache = createCache(this).apply { maxSizeOverride = 6L }
         var now = 10_000L
         cache.nowProvider = { now }
-        cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "old") { it.write(byteArrayOf(1, 2, 3, 4)) }
+        cache.put(ReaderCacheNamespace.PAGE, "old") { it.write(byteArrayOf(1, 2, 3, 4)) }
         now += HOUR_MILLIS
-        cache.put(ReaderCacheNamespace.THIRD_PARTY_PAGE, "new") { it.write(byteArrayOf(5, 6, 7, 8)) }
+        cache.put(ReaderCacheNamespace.PAGE, "new") { it.write(byteArrayOf(5, 6, 7, 8)) }
 
-        assertFalse(cache.contains(ReaderCacheNamespace.PLUGIN_PAGE, "old"))
-        assertTrue(cache.contains(ReaderCacheNamespace.THIRD_PARTY_PAGE, "new"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "old"))
+        assertTrue(cache.contains(ReaderCacheNamespace.PAGE, "new"))
     }
 
     /** Valid content is not replaced when a single entry is verified to exceed its full capacity. */
     @Test
     fun rejectsCacheEntryLargerThanCapacity() = runTest {
         val cache = createCache(this).apply { maxSizeOverride = 3L }
-        cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "page") { it.write(byteArrayOf(1, 2)) }
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2)) }
 
-        val committed = cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "page") {
+        val committed = cache.put(ReaderCacheNamespace.PAGE, "page") {
             it.write(byteArrayOf(3, 4, 5, 6))
         }
 
         assertFalse(committed)
         assertArrayEquals(
             byteArrayOf(1, 2),
-            cache.open(ReaderCacheNamespace.PLUGIN_PAGE, "page")?.use(InputStreamReader::readAll),
+            cache.open(ReaderCacheNamespace.PAGE, "page")?.use(InputStreamReader::readAll),
         )
     }
 
@@ -123,13 +123,13 @@ class ReaderDiskCacheTest {
     @Test
     fun defersDeletionOfLeasedPageDuringCacheClear() = runTest {
         val cache = createCache(this)
-        cache.put(ReaderCacheNamespace.PLUGIN_PAGE, "page") { it.write(byteArrayOf(1, 2, 3)) }
-        val opened = cache.open(ReaderCacheNamespace.PLUGIN_PAGE, "page")
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2, 3)) }
+        val opened = cache.open(ReaderCacheNamespace.PAGE, "page")
 
         val result = cache.clear(ReaderCacheClearScope.ALL)
 
         assertEquals(1, result.entryCount)
-        assertNull(cache.open(ReaderCacheNamespace.PLUGIN_PAGE, "page"))
+        assertNull(cache.open(ReaderCacheNamespace.PAGE, "page"))
         assertArrayEquals(byteArrayOf(1, 2, 3), opened?.use(InputStreamReader::readAll))
         assertEquals(0, cache.stats().entryCount)
     }

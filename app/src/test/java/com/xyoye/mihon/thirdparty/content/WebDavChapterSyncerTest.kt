@@ -2,6 +2,7 @@ package com.xyoye.mihon.thirdparty.content
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceSettings
@@ -230,7 +231,7 @@ class WebDavChapterSyncerTest {
             downloadProvider = downloadProvider,
             downloadCache = mockk<DownloadCache>(),
             chapterCache = mockk<ChapterCache>(),
-            chapterMatcher = ThirdPartyChapterMatcher(downloadProvider),
+            chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
             webDavClient = webDavClient,
         )
