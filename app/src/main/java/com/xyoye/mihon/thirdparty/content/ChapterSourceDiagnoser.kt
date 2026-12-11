@@ -73,10 +73,9 @@ class ChapterSourceDiagnoser(
             },
         )
         val remote = thirdPartyContentResolver.diagnose(manga, chapter, source)
-        val cachedPages = runCatching { chapterCache.getPageListFromCache(chapter) }.getOrNull().orEmpty()
-        val cacheAvailable = cachedPages.isNotEmpty() && cachedPages.all { page ->
-            page.imageUrl?.let(chapterCache::isImageInCache) == true
-        }
+        val cachedPages = chapterCache.getLatestManifest(chapter)?.pages.orEmpty()
+        val cachedPageCount = cachedPages.count(chapterCache::isPageInCache)
+        val cacheAvailable = cachedPages.isNotEmpty() && cachedPageCount == cachedPages.size
         val cache = ChapterSourceDiagnostic(
             sourceKind = ContentSourceKind.CACHE,
             sourceName = "Cache",
@@ -85,9 +84,7 @@ class ChapterSourceDiagnoser(
             detail = if (cachedPages.isEmpty()) {
                 null
             } else {
-                "${cachedPages.count {
-                    it.imageUrl?.let(chapterCache::isImageInCache) == true
-                }}/${cachedPages.size}"
+                "$cachedPageCount/${cachedPages.size}"
             },
         )
         val pluginAvailable = source is HttpSource

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.cache.ui.ReaderCacheSettingsScreen
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
@@ -302,6 +303,7 @@ private val settingScreens = listOf(
     SettingsTrackingScreen,
     SettingsBrowseScreen,
     SettingsDataScreen,
+    ReaderCacheSettingsScreen,
     SettingsSecurityScreen,
     SettingsAdvancedScreen,
 )

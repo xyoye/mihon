@@ -42,7 +42,7 @@ internal class HttpPageLoader(
      */
     override suspend fun getPages(): List<ReaderPage> {
         val pages = try {
-            chapterCache.getPageListFromCache(chapter.chapter)
+            chapterCache.getFreshPageListFromCache(chapter.chapter)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
@@ -68,7 +68,7 @@ internal class HttpPageLoader(
         val imageUrl = page.imageUrl
 
         // Check if the image has been deleted
-        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(imageUrl)) {
+        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(source.id, imageUrl)) {
             page.status = Page.State.Queue
         }
 
@@ -114,7 +114,7 @@ internal class HttpPageLoader(
                 try {
                     // Convert to pages without reader information
                     val pagesToSave = pages.map { Page(it.index, it.url, it.imageUrl) }
-                    chapterCache.putPageListToCache(chapter.chapter, pagesToSave)
+                    chapterCache.putPageListToCache(chapter.chapter, source.id, pagesToSave)
                 } catch (e: Throwable) {
                     if (e is CancellationException) {
                         throw e
@@ -230,13 +230,18 @@ internal class HttpPageLoader(
             }
             val imageUrl = page.imageUrl!!
 
-            if (force || !chapterCache.isImageInCache(imageUrl)) {
+            if (force || !chapterCache.isImageInCache(source.id, imageUrl)) {
                 page.status = Page.State.DownloadImage
                 val imageResponse = source.getImage(page)
-                chapterCache.putImageToCache(imageUrl, imageResponse)
+                check(chapterCache.putImageToCache(source.id, imageUrl, imageResponse)) {
+                    "Failed to write plugin page to reader cache"
+                }
             }
 
-            page.stream = { chapterCache.getImageFile(imageUrl).inputStream() }
+            page.stream = {
+                chapterCache.openImage(source.id, imageUrl)
+                    ?: throw java.io.FileNotFoundException("Plugin page was evicted from reader cache")
+            }
             page.status = Page.State.Ready
         } catch (e: Throwable) {
             if (e is CancellationException) {

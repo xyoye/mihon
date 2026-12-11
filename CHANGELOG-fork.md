@@ -21,6 +21,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Show synchronization targets compactly as pending count and source name; chapter cloud icons show loading while queued and progress while running, then update match state immediately on success; the transfer list hides successful, skipped, cancelled, and plugin-delegated tasks, while failed tasks can be retried or removed.
 - Match third-party chapters in layers using current names, historical names, the App index, normalized names, and chapter semantics so chapters named differently by plugins can be reused across devices.
 - Improve third-party source lists and editing with password visibility, on-demand password restoration, connection testing, and unsaved-change confirmation while preventing test password drafts from entering credential storage.
+- Add dedicated reader cache settings with configurable disk capacity and page retention, connect plugin and third-party pages to one sliding-expiration cache, and support categorized usage with cleanup by expiration or source.
 
 ### Added and improved
 

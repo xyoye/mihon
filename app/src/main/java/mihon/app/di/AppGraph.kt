@@ -1,6 +1,9 @@
 package mihon.app.di
 
 import android.content.Context
+import com.xyoye.mihon.cache.ReaderCachePreferences
+import com.xyoye.mihon.cache.ReaderCacheRepository
+import com.xyoye.mihon.cache.ReaderDiskCache
 import com.xyoye.mihon.thirdparty.config.ThirdPartyCredentialStore
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.content.ChapterSourceDiagnoser
@@ -109,6 +112,9 @@ interface AppGraph : ViewModelGraph {
     val chapterSourceDiagnoser: ChapterSourceDiagnoser
     val webDavChapterSyncer: WebDavChapterSyncer
     val thirdPartyTransferManager: ThirdPartyTransferManager
+    val readerCachePreferences: ReaderCachePreferences
+    val readerDiskCache: ReaderDiskCache
+    val readerCacheRepository: ReaderCacheRepository
 
     val crashLogUtil: CrashLogUtil
 

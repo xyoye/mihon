@@ -374,16 +374,15 @@ class WebDavChapterSyncer(
             pages.forEachIndexed { index, page ->
                 if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
                 val imageUrl = requireNotNull(page.imageUrl)
-                val cachedFile = chapterCache.getImageFile(imageUrl).takeIf {
-                    chapterCache.isImageInCache(imageUrl) && it.length() > 0L
-                }
                 val extension = imageUrl.substringAfterLast('.', "jpg").substringBefore('?').ifBlank { "jpg" }
                 val fileName = "%03d.%s".format(Locale.ENGLISH, index + 1, extension)
                 zip.putNextEntry(ZipEntry(fileName))
-                if (cachedFile != null) {
-                    cachedFile.inputStream().use { it.copyTo(zip) }
-                } else {
+                val cachedInput = chapterCache.openImage(source.id, imageUrl)
+                if (cachedInput == null) {
+                    // On a cache miss, request the plugin so synchronization never depends on reading history.
                     source.getImage(page).use { response -> response.body.byteStream().use { it.copyTo(zip) } }
+                } else {
+                    cachedInput.use { it.copyTo(zip) }
                 }
                 zip.closeEntry()
                 onProgress(

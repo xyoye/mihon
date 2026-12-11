@@ -64,7 +64,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
-import java.io.File
+import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -543,11 +543,13 @@ class Downloader(
         try {
             // If the image is already downloaded, do nothing. Otherwise download from network
             val file = when {
+                // Pages already written to the temporary download directory need no additional copy.
                 imageFile != null -> imageFile
-                chapterCache.isImageInCache(
-                    page.imageUrl!!,
-                ) -> copyImageFromCache(chapterCache.getImageFile(page.imageUrl!!), tmpDir, filename)
-                else -> downloadImage(page, download.source, tmpDir, filename)
+
+                // Copy a cache hit directly and retain the cache entry for future reading.
+                else -> chapterCache.openImage(download.source.id, page.imageUrl!!)?.use { input ->
+                    copyImageFromCache(input, tmpDir, filename)
+                } ?: downloadImage(page, download.source, tmpDir, filename)
             }
 
             // When the page is ready, set page path, progress (just in case) and status
@@ -612,22 +614,19 @@ class Downloader(
     /**
      * Copies the image from cache to file in tmpDir.
      *
-     * @param cacheFile the file from cache.
+     * @param input Cached page input stream.
      * @param tmpDir the temporary directory of the download.
      * @param filename the filename of the image.
      */
-    private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
+    private fun copyImageFromCache(input: InputStream, tmpDir: UniFile, filename: String): UniFile {
         // Delete temp file if it exists
         tmpDir.findFile("$filename.tmp")?.delete()
         val tmpFile = tmpDir.createFile("$filename.tmp")!!
-        cacheFile.inputStream().use { input ->
-            tmpFile.openOutputStream().use { output ->
-                input.copyTo(output)
-            }
+        tmpFile.openOutputStream().use { output ->
+            input.copyTo(output)
         }
-        val extension = ImageUtil.findImageType(cacheFile.inputStream()) ?: return tmpFile
+        val extension = tmpFile.openInputStream().use(ImageUtil::findImageType) ?: return tmpFile
         tmpFile.renameTo("$filename.${extension.extension}")
-        cacheFile.delete()
         return tmpFile
     }
 

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import android.content.Context
+import com.xyoye.mihon.cache.ReaderCacheRepository
 import com.xyoye.mihon.thirdparty.content.RemotePageLoaderFactory
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
@@ -34,6 +35,7 @@ class ChapterLoader(
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
     private val chapterCache: ChapterCache,
+    private val readerCacheRepository: ReaderCacheRepository,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
     private val manga: Manga,
@@ -143,7 +145,13 @@ class ChapterLoader(
                 }
                 chapter.contentSourceLabel = remote.source.name
                 return Triple(
-                    RemotePageLoaderFactory.create(context, remote, webDavClient),
+                    RemotePageLoaderFactory.create(
+                        context,
+                        remote,
+                        webDavClient,
+                        dbChapter,
+                        readerCacheRepository,
+                    ),
                     ContentSourceKind.THIRD_PARTY,
                     remote.source.id,
                 )
@@ -161,7 +169,12 @@ class ChapterLoader(
                         MR.strings.xyoye_source_plugin
                     },
                 )
-                return Triple(getNativePageLoader(chapter), sourceOverride, null)
+                val loader = if (sourceOverride == ContentSourceKind.CACHE) {
+                    createReaderCachePageLoader(chapter)
+                } else {
+                    getNativePageLoader(chapter)
+                }
+                return Triple(loader, sourceOverride, null)
             }
             null -> Unit
         }
@@ -179,11 +192,21 @@ class ChapterLoader(
                     excludedThirdPartyIds,
                 )?.let { remote ->
                     chapter.contentSourceLabel = remote.source.name
-                    return Triple(RemotePageLoaderFactory.create(context, remote, webDavClient), kind, remote.source.id)
+                    return Triple(
+                        RemotePageLoaderFactory.create(
+                            context,
+                            remote,
+                            webDavClient,
+                            dbChapter,
+                            readerCacheRepository,
+                        ),
+                        kind,
+                        remote.source.id,
+                    )
                 }
                 ContentSourceKind.CACHE -> if (isChapterFullyCached(chapter)) {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_cache)
-                    return Triple(getNativePageLoader(chapter), kind, null)
+                    return Triple(createReaderCachePageLoader(chapter), kind, null)
                 }
                 ContentSourceKind.PLUGIN -> {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
@@ -194,11 +217,17 @@ class ChapterLoader(
         error("No chapter content source is available")
     }
 
-    /** Checks whether the chapter page list and every image still exist in cache. */
+    /** Checks whether the chapter manifest and every page body still exist in cache. */
     private fun isChapterFullyCached(chapter: ReaderChapter): Boolean {
-        if (source !is HttpSource) return false
-        val pages = runCatching { chapterCache.getPageListFromCache(chapter.chapter) }.getOrNull().orEmpty()
-        return pages.isNotEmpty() && pages.all { page -> page.imageUrl?.let(chapterCache::isImageInCache) == true }
+        return chapterCache.isChapterFullyCached(chapter.chapter)
+    }
+
+    /** Creates a local download chapter loader. */
+    private fun createReaderCachePageLoader(chapter: ReaderChapter): PageLoader {
+        val manifest = checkNotNull(chapterCache.getCompleteManifest(chapter.chapter)) {
+            "Requested cached chapter is unavailable"
+        }
+        return ReaderCachePageLoader(manifest, chapterCache)
     }
 
     /** Creates a local download chapter loader. */

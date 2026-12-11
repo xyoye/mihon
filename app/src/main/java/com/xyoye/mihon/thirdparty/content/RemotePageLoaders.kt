@@ -6,6 +6,9 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
+import com.xyoye.mihon.cache.ReaderCacheNamespace
+import com.xyoye.mihon.cache.ReaderCacheRepository
+import com.xyoye.mihon.cache.ReaderCachedPage
 import com.xyoye.mihon.thirdparty.archive.ProxyFileDescriptorArchiveReader
 import com.xyoye.mihon.thirdparty.archive.RemoteZipArchiveReader
 import com.xyoye.mihon.thirdparty.archive.RemoteZipEntry
@@ -29,6 +32,7 @@ import kotlinx.coroutines.withContext
 import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.model.Chapter
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -51,10 +55,18 @@ object RemotePageLoaderFactory {
      * @param client WebDAV client.
      * @return Reader page loader.
      */
-    fun create(context: Context, chapter: RemoteChapter, client: WebDavClient): PageLoader {
+    fun create(
+        context: Context,
+        chapter: RemoteChapter,
+        client: WebDavClient,
+        dbChapter: Chapter,
+        readerCache: ReaderCacheRepository,
+    ): PageLoader {
         return when (chapter.format) {
-            ThirdPartyContentFormat.CBZ -> RemoteArchivePageLoader(context, chapter, client)
-            ThirdPartyContentFormat.IMAGE_DIRECTORY -> RemoteDirectoryPageLoader(chapter, client)
+            ThirdPartyContentFormat.CBZ ->
+                RemoteArchivePageLoader(context, chapter, client, dbChapter, readerCache)
+            ThirdPartyContentFormat.IMAGE_DIRECTORY ->
+                RemoteDirectoryPageLoader(chapter, client, dbChapter, readerCache)
         }
     }
 }
@@ -101,6 +113,8 @@ private class RemoteArchivePageLoader(
     context: Context,
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
+    private val dbChapter: Chapter,
+    private val readerCache: ReaderCacheRepository,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
@@ -137,17 +151,18 @@ private class RemoteArchivePageLoader(
 
     override suspend fun getPages(): List<ReaderPage> {
         val pages = try {
-            zipReader.readEntries()
+            val entries = zipReader.readEntries()
                 .asSequence()
                 .filter { it.isFile && ImageUtil.isImage(it.name) { openZipEntry(it) } }
                 .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
-                .mapIndexed { index, entry ->
-                    ReaderPage(index).apply {
-                        stream = { openZipEntry(entry) }
-                        status = Page.State.Ready
-                    }
-                }
                 .toList()
+            saveManifest(entries.mapIndexed(::cachedPage))
+            entries.mapIndexed { index, entry ->
+                ReaderPage(index).apply {
+                    stream = { openZipEntry(entry) }
+                    status = Page.State.Ready
+                }
+            }
         } catch (error: IOException) {
             // Preserve libarchive fallback for malformed central directories so existing CBZ compatibility is not narrowed.
             getFallbackPages()
@@ -159,16 +174,17 @@ private class RemoteArchivePageLoader(
     /** Archives that cannot use the direct central-directory reader. */
     private fun getFallbackPages(): List<ReaderPage> {
         return getFallbackReader().useEntries { entries ->
-            entries
+            val imageEntries = entries
                 .filter { it.isFile && ImageUtil.isImage(it.name) { openTrackedFallbackEntry(it.name) } }
                 .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
-                .mapIndexed { index, entry ->
-                    ReaderPage(index).apply {
-                        stream = { openTrackedFallbackEntry(entry.name) }
-                        status = Page.State.Ready
-                    }
-                }
                 .toList()
+            saveManifest(imageEntries.mapIndexed { index, entry -> cachedPage(index, entry.name) })
+            imageEntries.mapIndexed { index, entry ->
+                ReaderPage(index).apply {
+                    stream = { openTrackedFallbackEntry(entry.name) }
+                    status = Page.State.Ready
+                }
+            }
         }
     }
 
@@ -187,23 +203,28 @@ private class RemoteArchivePageLoader(
 
     /** Opens a ZIP entry by central-directory offset and falls back to libarchive for unsupported compression. */
     private fun openZipEntry(entry: RemoteZipEntry): InputStream {
-        val stream = try {
-            zipReader.openInputStream(entry) { offset, length ->
-                require(length > 0L) { "ZIP entry compressed data must not be empty" }
-                val requestConfig = chapter.source.copy(
-                    timeoutSeconds = timeoutPolicy.requestTimeoutSeconds(),
-                )
-                client.openRangeStream(
-                    config = requestConfig,
-                    pathSegments = chapter.pathSegments,
-                    startInclusive = offset,
-                    endInclusive = Math.addExact(offset, length - 1L),
-                    onResult = ::recordEntryStreamResult,
-                )
-            }
-        } catch (error: UnsupportedZipCompressionException) {
+        val stream = readerCache.openOrCacheThirdPartyPage(
+            cacheKey = pageCacheKey(entry.name),
+            expectedLength = entry.uncompressedSize,
+        ) {
+            try {
+                zipReader.openInputStream(entry) { offset, length ->
+                    require(length > 0L) { "ZIP entry compressed data must not be empty" }
+                    val requestConfig = chapter.source.copy(
+                        timeoutSeconds = timeoutPolicy.requestTimeoutSeconds(),
+                    )
+                    client.openRangeStream(
+                        config = requestConfig,
+                        pathSegments = chapter.pathSegments,
+                        startInclusive = offset,
+                        endInclusive = Math.addExact(offset, length - 1L),
+                        onResult = ::recordEntryStreamResult,
+                    )
+                }
+            } catch (error: UnsupportedZipCompressionException) {
             // Unsupported algorithms still use libarchive while the outer coordinator retains caching and deduplication.
-            openFallbackEntry(entry.name)
+                openFallbackEntry(entry.name)
+            }
         }
         streamOpenCount.incrementAndGet()
         return stream
@@ -235,7 +256,41 @@ private class RemoteArchivePageLoader(
 
     /** Opens an archive entry and counts libarchive page streams. */
     private fun openTrackedFallbackEntry(name: String): InputStream {
-        return openFallbackEntry(name).also { streamOpenCount.incrementAndGet() }
+        return readerCache.openOrCacheThirdPartyPage(
+            cacheKey = pageCacheKey(name),
+            expectedLength = null,
+            source = { openFallbackEntry(name) },
+        ).also { streamOpenCount.incrementAndGet() }
+    }
+
+    /** Saves remote archive page order so a complete cached source can open offline. */
+    private fun saveManifest(pages: List<ReaderCachedPage>) {
+        readerCache.saveThirdPartyManifest(dbChapter, pages)
+    }
+
+    /** Converts direct entries into chapter-manifest pages. */
+    private fun cachedPage(index: Int, entry: RemoteZipEntry): ReaderCachedPage {
+        return cachedPage(index, entry.name)
+    }
+
+    /** Converts an archive entry name into a chapter-manifest page. */
+    private fun cachedPage(index: Int, name: String): ReaderCachedPage {
+        return ReaderCachedPage(
+            index = index,
+            url = name,
+            namespace = ReaderCacheNamespace.THIRD_PARTY_PAGE,
+            cacheKey = pageCacheKey(name),
+        )
+    }
+
+    /** Creates a page cache key from remote archive version and entry name. */
+    private fun pageCacheKey(name: String): String {
+        return readerCache.thirdPartyPageKey(
+            sourceId = chapter.source.id,
+            pathSegments = chapter.pathSegments,
+            version = chapter.resource.etag ?: "length:${chapter.resource.contentLength}",
+            pageName = name,
+        )
     }
 
     /** Gets the lazily created libarchive reader. */
@@ -425,18 +480,33 @@ internal class RemoteRangeBlockCache(
 private class RemoteDirectoryPageLoader(
     private val chapter: RemoteChapter,
     private val client: WebDavClient,
+    private val dbChapter: Chapter,
+    private val readerCache: ReaderCacheRepository,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
 
     override suspend fun getPages(): List<ReaderPage> {
         val remoteChapter = chapter
-        return client.propFind(chapter.source, chapter.pathSegments, depth = 1)
+        val resources = client.propFind(chapter.source, chapter.pathSegments, depth = 1)
             .filterNot { it.isDirectory }
             .sortedWith { first, second -> first.displayName.compareToCaseInsensitiveNaturalOrder(second.displayName) }
-            .mapIndexed { index, resource ->
-                ReaderPage(index).apply {
-                    stream = {
+        val cachedPages = resources.mapIndexed { index, resource ->
+            ReaderCachedPage(
+                index = index,
+                url = resource.displayName,
+                namespace = ReaderCacheNamespace.THIRD_PARTY_PAGE,
+                cacheKey = pageCacheKey(resource),
+            )
+        }
+        readerCache.saveThirdPartyManifest(dbChapter, cachedPages)
+        return resources.mapIndexed { index, resource ->
+            ReaderPage(index).apply {
+                stream = {
+                    readerCache.openOrCacheThirdPartyPage(
+                        cacheKey = pageCacheKey(resource),
+                        expectedLength = resource.contentLength,
+                    ) {
                         ByteArrayInputStream(
                             runBlocking {
                                 client.readAll(
@@ -446,8 +516,19 @@ private class RemoteDirectoryPageLoader(
                             },
                         )
                     }
-                    status = Page.State.Ready
                 }
+                status = Page.State.Ready
             }
+        }
+    }
+
+    /** Creates a third-party page cache key based on the image file version. */
+    private fun pageCacheKey(resource: com.xyoye.mihon.thirdparty.webdav.WebDavResource): String {
+        return readerCache.thirdPartyPageKey(
+            sourceId = chapter.source.id,
+            pathSegments = chapter.pathSegments,
+            version = resource.etag ?: "length:${resource.contentLength}",
+            pageName = resource.displayName,
+        )
     }
 }

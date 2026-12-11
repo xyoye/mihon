@@ -32,7 +32,7 @@ class RemoteRangeBlockCacheTest {
         assertTrue(diagnostics.contains("reads=2/200 B"))
         assertTrue(diagnostics.contains("cache hits=1"))
         assertTrue(diagnostics.contains("cache misses=1"))
-        assertTrue(diagnostics.contains("Range=1 次/取消=0/失败=0/获取=1048576 B"))
+        assertTrue(diagnostics.contains("ranges=1/cancelled=0/failed=0/fetched=262144 B"))
     }
 
     /** Verifies that cross-block reads concatenate data at the correct original offsets. */

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.xyoye.mihon.cache.ReaderCacheRepository
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
@@ -131,6 +132,7 @@ class ReaderViewModel(
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
+    private val readerCacheRepository: ReaderCacheRepository,
     private val downloadCache: DownloadCache,
     private val thirdPartyContentResolver: ThirdPartyContentResolver,
     private val webDavClient: WebDavClient,
@@ -366,6 +368,7 @@ class ReaderViewModel(
                     downloadManager,
                     downloadProvider,
                     chapterCache,
+                    readerCacheRepository,
                     appScope,
                     ::canLoadAhead,
                     manga,
