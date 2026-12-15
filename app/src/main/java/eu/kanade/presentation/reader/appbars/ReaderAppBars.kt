@@ -49,9 +49,9 @@ fun ReaderAppBars(
     mangaTitle: String?,
     chapterTitle: String?,
     navigateUp: () -> Unit,
-    onClickTopAppBar: () -> Unit,
+    onClickTopAppBar: (() -> Unit)?,
     bookmarked: Boolean,
-    onToggleBookmarked: () -> Unit,
+    onToggleBookmarked: (() -> Unit)?,
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -88,7 +88,13 @@ fun ReaderAppBars(
             ReaderTopBar(
                 modifier = Modifier
                     .background(backgroundColor)
-                    .clickable(onClick = onClickTopAppBar),
+                    .then(
+                        if (onClickTopAppBar != null) {
+                            Modifier.clickable(onClick = onClickTopAppBar)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 mangaTitle = mangaTitle,
                 chapterTitle = chapterTitle,
                 navigateUp = navigateUp,

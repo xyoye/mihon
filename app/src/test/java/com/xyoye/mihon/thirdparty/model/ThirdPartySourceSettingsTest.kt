@@ -10,10 +10,25 @@ class ThirdPartySourceSettingsTest {
         ThirdPartySourceSettings().sourceOrder shouldBe
             listOf(
                 ContentSourceKind.LOCAL,
+                ContentSourceKind.CACHE,
+                ContentSourceKind.THIRD_PARTY,
+                ContentSourceKind.PLUGIN,
+            )
+    }
+
+    @Test
+    fun legacyDefaultSourceOrderMigratesToCacheFirst() {
+        val settings = ThirdPartySourceSettings(
+            schemaVersion = 2,
+            sourceOrder = listOf(
+                ContentSourceKind.LOCAL,
                 ContentSourceKind.THIRD_PARTY,
                 ContentSourceKind.CACHE,
                 ContentSourceKind.PLUGIN,
-            )
+            ),
+        ).normalized()
+
+        settings.sourceOrder shouldBe ThirdPartySourceSettings.DEFAULT_SOURCE_ORDER
     }
 
     @Test

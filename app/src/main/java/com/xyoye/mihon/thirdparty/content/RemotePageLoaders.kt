@@ -52,6 +52,10 @@ object RemotePageLoaderFactory {
      * @param context Android context.
      * @param chapter Resolved remote chapter.
      * @param client WebDAV client.
+     * @param mangaTitle Manga title.
+     * @param dbChapter Current database chapter.
+     * @param readerCache Unified reader cache.
+     * @param preferReaderCache Whether to read cache before fetching remote page bodies.
      * @return Reader page loader.
      */
     fun create(
@@ -61,12 +65,28 @@ object RemotePageLoaderFactory {
         mangaTitle: String,
         dbChapter: Chapter,
         readerCache: ReaderCacheRepository,
+        preferReaderCache: Boolean,
     ): PageLoader {
         return when (chapter.format) {
             ThirdPartyContentFormat.CBZ ->
-                RemoteArchivePageLoader(context, chapter, client, mangaTitle, dbChapter, readerCache)
+                RemoteArchivePageLoader(
+                    context,
+                    chapter,
+                    client,
+                    mangaTitle,
+                    dbChapter,
+                    readerCache,
+                    preferReaderCache,
+                )
             ThirdPartyContentFormat.IMAGE_DIRECTORY ->
-                RemoteDirectoryPageLoader(chapter, client, mangaTitle, dbChapter, readerCache)
+                RemoteDirectoryPageLoader(
+                    chapter,
+                    client,
+                    mangaTitle,
+                    dbChapter,
+                    readerCache,
+                    preferReaderCache,
+                )
         }
     }
 }
@@ -116,6 +136,7 @@ private class RemoteArchivePageLoader(
     private val mangaTitle: String,
     private val dbChapter: Chapter,
     private val readerCache: ReaderCacheRepository,
+    private val preferReaderCache: Boolean,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
@@ -207,6 +228,7 @@ private class RemoteArchivePageLoader(
         val stream = readerCache.openOrCacheThirdPartyPage(
             cacheKey = pageCacheKey(entry.name),
             expectedLength = entry.uncompressedSize,
+            readCacheFirst = preferReaderCache,
         ) {
             try {
                 zipReader.openInputStream(entry) { offset, length ->
@@ -260,13 +282,20 @@ private class RemoteArchivePageLoader(
         return readerCache.openOrCacheThirdPartyPage(
             cacheKey = pageCacheKey(name),
             expectedLength = null,
+            readCacheFirst = preferReaderCache,
             source = { openFallbackEntry(name) },
         ).also { streamOpenCount.incrementAndGet() }
     }
 
     /** Saves remote archive page order so a complete cached source can open offline. */
     private fun saveManifest(pages: List<ReaderCachedPage>) {
-        readerCache.saveThirdPartyManifest(mangaTitle, dbChapter, chapter.source.id, pages)
+        readerCache.saveThirdPartyManifest(
+            mangaTitle,
+            dbChapter,
+            chapter.source.id,
+            pages,
+            chapter.source.name,
+        )
     }
 
     /** Converts direct entries into chapter-manifest pages. */
@@ -483,6 +512,7 @@ private class RemoteDirectoryPageLoader(
     private val mangaTitle: String,
     private val dbChapter: Chapter,
     private val readerCache: ReaderCacheRepository,
+    private val preferReaderCache: Boolean,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
     override var isLocal = false
@@ -499,13 +529,20 @@ private class RemoteDirectoryPageLoader(
                 cacheKey = pageCacheKey(resource),
             )
         }
-        readerCache.saveThirdPartyManifest(mangaTitle, dbChapter, chapter.source.id, cachedPages)
+        readerCache.saveThirdPartyManifest(
+            mangaTitle,
+            dbChapter,
+            chapter.source.id,
+            cachedPages,
+            chapter.source.name,
+        )
         return resources.mapIndexed { index, resource ->
             ReaderPage(index).apply {
                 stream = {
                     readerCache.openOrCacheThirdPartyPage(
                         cacheKey = pageCacheKey(resource),
                         expectedLength = resource.contentLength,
+                        readCacheFirst = preferReaderCache,
                     ) {
                         ByteArrayInputStream(
                             runBlocking {

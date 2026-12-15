@@ -28,6 +28,7 @@ internal class HttpPageLoader(
     private val chapterCache: ChapterCache,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
+    private val preferReaderCache: Boolean,
 ) : PageLoader() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,19 +43,25 @@ internal class HttpPageLoader(
      * otherwise fallbacks to network.
      */
     override suspend fun getPages(): List<ReaderPage> {
-        val pages = try {
-            chapterCache.getFreshPageListFromCache(mangaTitle, chapter.chapter, source.id)
-        } catch (e: Throwable) {
-            if (e is CancellationException) {
-                throw e
+        val pages = if (preferReaderCache) {
+            try {
+                chapterCache.getFreshPageListFromCache(mangaTitle, chapter.chapter, source.id)
+            } catch (e: Throwable) {
+                if (e is CancellationException) {
+                    throw e
+                }
+                source.getPageList(chapter.chapter.toSChapter())
             }
+        } else {
+            // Refresh the page manifest when the plugin precedes cache so a stale manifest cannot override the configured source priority.
             source.getPageList(chapter.chapter.toSChapter())
         }
         return pages.mapIndexed { index, page ->
             // Don't trust sources and use our own indexing
-            ReaderPage(index, page.url, page.imageUrl).also {
+            ReaderPage(index, page.url, page.imageUrl).also { readerPage ->
                 // Loading starts below, before ChapterLoader gets to set this, and chapter is a lateinit
-                it.chapter = chapter
+                readerPage.chapter = chapter
+                if (preferReaderCache) restoreCachedPage(readerPage)
             }
         }
             .also {
@@ -69,7 +76,11 @@ internal class HttpPageLoader(
         val imageUrl = page.imageUrl
 
         // Check if the image has been deleted
-        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(source.id, imageUrl)) {
+        if (
+            page.status == Page.State.Ready &&
+            imageUrl != null &&
+            (!preferReaderCache || !chapterCache.isImageInCache(source.id, imageUrl))
+        ) {
             page.status = Page.State.Queue
         }
 
@@ -115,7 +126,13 @@ internal class HttpPageLoader(
                 try {
                     // Convert to pages without reader information
                     val pagesToSave = pages.map { Page(it.index, it.url, it.imageUrl) }
-                    chapterCache.putPageListToCache(mangaTitle, chapter.chapter, source.id, pagesToSave)
+                    chapterCache.putPageListToCache(
+                        mangaTitle,
+                        chapter.chapter,
+                        source.id,
+                        pagesToSave,
+                        source.name,
+                    )
                 } catch (e: Throwable) {
                     if (e is CancellationException) {
                         throw e
@@ -231,7 +248,7 @@ internal class HttpPageLoader(
             }
             val imageUrl = page.imageUrl!!
 
-            if (force || !chapterCache.isImageInCache(source.id, imageUrl)) {
+            if (force || !preferReaderCache || !chapterCache.isImageInCache(source.id, imageUrl)) {
                 page.status = Page.State.DownloadImage
                 val imageResponse = source.getImage(page)
                 check(chapterCache.putImageToCache(source.id, imageUrl, imageResponse)) {
@@ -239,11 +256,7 @@ internal class HttpPageLoader(
                 }
             }
 
-            page.stream = {
-                chapterCache.openImage(source.id, imageUrl)
-                    ?: throw java.io.FileNotFoundException("Plugin page was evicted from reader cache")
-            }
-            page.status = Page.State.Ready
+            setCachedPageReady(page, imageUrl)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 // Chunk chains get cancelled on every page turn, so a cancelled page isn't an error. Put it back in
@@ -253,6 +266,22 @@ internal class HttpPageLoader(
             }
             page.status = Page.State.Error(e)
         }
+    }
+
+    /** Restores a page that has been hit in the current plugin content version to readable status directly. */
+    private fun restoreCachedPage(page: ReaderPage) {
+        val imageUrl = page.imageUrl ?: return
+        if (!chapterCache.isImageInCache(source.id, imageUrl)) return
+        setCachedPageReady(page, imageUrl)
+    }
+
+    /** Opens a unified-cache stream for a plugin page and completes its queue entry. */
+    private fun setCachedPageReady(page: ReaderPage, imageUrl: String) {
+        page.stream = {
+            chapterCache.openImage(source.id, imageUrl)
+                ?: throw java.io.FileNotFoundException("Plugin page was evicted from reader cache")
+        }
+        page.status = Page.State.Ready
     }
 }
 

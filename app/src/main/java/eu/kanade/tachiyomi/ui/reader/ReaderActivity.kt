@@ -46,6 +46,7 @@ import androidx.lifecycle.lifecycleScope
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.cache.ReaderCacheVariantKind
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
@@ -122,6 +123,35 @@ class ReaderActivity : BaseActivity() {
                 putExtra("chapter", chapterId)
                 sourceKind?.let { putExtra("xyoye_source_kind", it.name) }
                 thirdPartySourceId?.let { putExtra("xyoye_third_party_source_id", it) }
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        }
+
+        /**
+         * Creates a cache-only reader entry independent of library and database chapters.
+         *
+         * @param context Context.
+         * @param mangaIdentity Manga identity from the cache index.
+         * @param chapterId Stable chapter identity from the cache index.
+         * @param variantKind Source type represented by the cache variant.
+         * @param sourceKey Plugin source or third-party instance key.
+         * @param sourceLabel Source name shown by cache management.
+         * @return Cache-only reader Intent.
+         */
+        fun newCacheIntent(
+            context: Context,
+            mangaIdentity: String,
+            chapterId: String,
+            variantKind: ReaderCacheVariantKind,
+            sourceKey: String,
+            sourceLabel: String,
+        ): Intent {
+            return Intent(context, ReaderActivity::class.java).apply {
+                putExtra("xyoye_cache_manga_identity", mangaIdentity)
+                putExtra("xyoye_cache_chapter_id", chapterId)
+                putExtra("xyoye_cache_variant_kind", variantKind.name)
+                putExtra("xyoye_cache_source_key", sourceKey)
+                putExtra("xyoye_cache_source_label", sourceLabel)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
@@ -481,9 +511,9 @@ class ReaderActivity : BaseActivity() {
                     ?: chapter.chapter.name
             },
             navigateUp = onBackPressedDispatcher::onBackPressed,
-            onClickTopAppBar = ::openMangaScreen,
+            onClickTopAppBar = ::openMangaScreen.takeUnless { viewModel.isCacheOnly },
             bookmarked = state.bookmarked,
-            onToggleBookmarked = viewModel::toggleChapterBookmark,
+            onToggleBookmarked = viewModel::toggleChapterBookmark.takeUnless { viewModel.isCacheOnly },
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },

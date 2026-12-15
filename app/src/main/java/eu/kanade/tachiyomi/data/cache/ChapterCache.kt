@@ -57,9 +57,16 @@ class ChapterCache(
      * @param chapter Chapter metadata.
      * @param sourceId Plugin source key.
      * @param pages Page list.
+     * @param sourceLabel Plugin source-name snapshot.
      */
-    fun putPageListToCache(mangaTitle: String, chapter: Chapter, sourceId: Long, pages: List<Page>) {
-        repository.savePluginManifest(mangaTitle, chapter, sourceId, pages)
+    fun putPageListToCache(
+        mangaTitle: String,
+        chapter: Chapter,
+        sourceId: Long,
+        pages: List<Page>,
+        sourceLabel: String? = null,
+    ) {
+        repository.savePluginManifest(mangaTitle, chapter, sourceId, pages, sourceLabel)
     }
 
     /**
@@ -121,6 +128,17 @@ class ChapterCache(
     }
 
     /**
+     * Gets the best cached chapter manifest containing at least one page body.
+     *
+     * @param mangaTitle Manga title.
+     * @param chapter Chapter metadata.
+     * @return A manifest usable for cache-only reading with missing-page placeholders, or null when no page body is cached.
+     */
+    fun getReadableManifest(mangaTitle: String, chapter: Chapter): ReaderChapterManifest? {
+        return repository.getReadableManifest(mangaTitle, chapter)
+    }
+
+    /**
      * Checks whether a page body referenced by a chapter manifest exists.
      *
      * @param page Page cache mapping.
@@ -149,6 +167,11 @@ class ChapterCache(
      */
     fun isChapterFullyCached(mangaTitle: String, chapter: Chapter): Boolean {
         return repository.isChapterFullyCached(mangaTitle, chapter)
+    }
+
+    /** Checks whether at least one chapter page body can be read from cache. */
+    fun hasReadableChapterCache(mangaTitle: String, chapter: Chapter): Boolean {
+        return repository.hasReadableChapterCache(mangaTitle, chapter)
     }
 
     /**

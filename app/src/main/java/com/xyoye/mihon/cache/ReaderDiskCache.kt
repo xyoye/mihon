@@ -107,6 +107,7 @@ class ReaderDiskCache(
      * @param namespace Cache namespace.
      * @param key Unhashed stable cache key.
      * @param expectedLength Expected body length; null if unknown.
+     * @param readCacheFirst Whether to read the existing cache before creating the source stream.
      * @param source Function to create the original source input stream.
      * @return Cached input stream or wrapped source input stream.
      */
@@ -114,9 +115,10 @@ class ReaderDiskCache(
         namespace: ReaderCacheNamespace,
         key: String,
         expectedLength: Long?,
+        readCacheFirst: Boolean = true,
         source: () -> InputStream,
     ): InputStream {
-        open(namespace, key)?.let { return it }
+        if (readCacheFirst) open(namespace, key)?.let { return it }
         val maxSize = normalizedMaxSize()
         if (expectedLength != null && expectedLength > maxSize) {
             // When a single page has exceeded the total cache budget, only this reading is provided to prevent it from clearing other valid pages.
@@ -179,6 +181,43 @@ class ReaderDiskCache(
                 return false
             }
             return true
+        }
+    }
+
+    /**
+     * Gets the number of bytes of valid cache entries without changing the last access time.
+     *
+     * @param namespace Cache namespace.
+     * @param key Unhashed stable cache key.
+     * @return Number of bytes in the entry; returns null if it does not exist or has expired.
+     */
+    fun size(namespace: ReaderCacheNamespace, key: String): Long? {
+        synchronized(lock) {
+            loadLocked()
+            val entry = entries[identity(namespace, key)] ?: return null
+            if (entry.pendingDelete || isExpiredLocked(entry) || !entry.file.exists()) return null
+            return entry.size
+        }
+    }
+
+    /**
+     * Reads all valid entries under the namespace without changing the last access time.
+     *
+     * This interface is only for small metadata index enumeration and cannot be used to read page bodies in bulk.
+     *
+     * @param namespace Cache namespace.
+     * @return Successfully read entry content.
+     */
+    fun readAll(namespace: ReaderCacheNamespace): List<ByteArray> {
+        require(namespace.isMetadata) { "Only metadata namespaces can be enumerated" }
+        synchronized(lock) {
+            loadLocked()
+            return entries.values
+                .asSequence()
+                .filter { entry -> entry.identity.namespace == namespace && !entry.pendingDelete }
+                .filterNot { entry -> isExpiredLocked(entry) }
+                .mapNotNull { entry -> runCatching(entry.file::readBytes).getOrNull() }
+                .toList()
         }
     }
 

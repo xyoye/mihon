@@ -7,7 +7,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 ### Added and improved
 
 - Add an extensible third-party content source framework with initial WebDAV support.
-- Support a configurable chapter source order of local, third-party instances, cache, and plugin, including ordering multiple third-party instances.
+- Support a configurable chapter source order of local, cache, third-party instances, and plugin, including ordering multiple third-party instances.
 - Support remote CBZ and image-directory reading from WebDAV; remote CBZ uses chunked HTTP Range reads with an initial-open budget.
 - Provide source diagnostics from the chapter cloud button long press, covering local, third-party, cache, and plugin status with a temporary reader source override.
 - Support generating CBZ files from local downloads or plugin chapters and synchronizing them to WebDAV; same-name content is skipped by default and publication uses staging plus an atomic move.
@@ -21,7 +21,7 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Show synchronization targets compactly as pending count and source name; chapter cloud icons show loading while queued and progress while running, then update match state immediately on success; the transfer list hides successful, skipped, cancelled, and plugin-delegated tasks, while failed tasks can be retried or removed.
 - Match third-party chapters in layers using current names, historical names, the App index, normalized names, and chapter semantics so chapters named differently by plugins can be reused across devices.
 - Improve third-party source lists and editing with password visibility, on-demand password restoration, connection testing, and unsaved-change confirmation while preventing test password drafts from entering credential storage.
-- Add dedicated reader cache settings with configurable disk capacity and page retention, connect plugin and third-party pages to one sliding-expiration cache, reuse content by logical manga and chapter identity, and support unified usage with expiration-based cleanup.
+- Add dedicated reader cache settings with configurable disk capacity and page retention, connect plugin and third-party pages to one sliding-expiration cache, reuse content by logical manga and chapter identity, follow global source order, and support browsing, cache-only reading, and cleanup by manga, source, and chapter.
 
 ### Added and improved
 

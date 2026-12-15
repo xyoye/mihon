@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.ui.reader.loader
 
 import android.content.Context
 import com.xyoye.mihon.cache.ReaderCacheRepository
+import com.xyoye.mihon.cache.ReaderCacheVariantKind
 import com.xyoye.mihon.thirdparty.content.RemotePageLoaderFactory
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.thirdparty.content.shouldPreferReaderCache
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import eu.kanade.domain.chapter.model.toSChapter
@@ -44,6 +46,13 @@ class ChapterLoader(
     private val webDavClient: WebDavClient,
     private val sourceOverride: ContentSourceKind? = null,
     private val thirdPartySourceId: String? = null,
+    private val cacheOnly: Boolean = false,
+    // Source type locked by cache-only reading.
+    private val cacheVariantKind: ReaderCacheVariantKind? = null,
+    // Source key locked by cache-only reading.
+    private val cacheSourceKey: String? = null,
+    // Source name shown in the cache-only reader toolbar.
+    private val cacheSourceLabel: String? = null,
 ) {
 
     /**
@@ -120,6 +129,11 @@ class ChapterLoader(
         excludedThirdPartyIds: Set<String>,
     ): Triple<PageLoader, ContentSourceKind, String?> {
         val dbChapter = chapter.chapter
+        if (cacheOnly) {
+            // Cache-only entries place stable chapter identity in the URL field and must not access download directories or plugin sources.
+            chapter.contentSourceLabel = cacheSourceLabel ?: context.stringResource(MR.strings.xyoye_source_cache)
+            return Triple(createStandaloneCachePageLoader(dbChapter.url), ContentSourceKind.CACHE, null)
+        }
         val isDownloaded = downloadManager.isChapterDownloadedOnDisk(
             dbChapter.name,
             dbChapter.scanlator,
@@ -152,6 +166,7 @@ class ChapterLoader(
                         manga.title,
                         dbChapter,
                         readerCacheRepository,
+                        preferReaderCache = false,
                     ),
                     ContentSourceKind.THIRD_PARTY,
                     remote.source.id,
@@ -159,7 +174,7 @@ class ChapterLoader(
             }
             ContentSourceKind.CACHE, ContentSourceKind.PLUGIN -> {
                 if (sourceOverride == ContentSourceKind.CACHE) {
-                    check(isChapterFullyCached(chapter)) { "Requested cached chapter is unavailable" }
+                    check(hasReadableChapterCache(chapter)) { "Requested cached chapter is unavailable" }
                 }
                 chapter.contentSourceLabel = context.stringResource(
                     if (sourceOverride ==
@@ -173,13 +188,15 @@ class ChapterLoader(
                 val loader = if (sourceOverride == ContentSourceKind.CACHE) {
                     createReaderCachePageLoader(chapter)
                 } else {
-                    getNativePageLoader(chapter)
+                    // An explicitly selected plugin source diagnoses the actual source and must not be overridden by global cache order.
+                    getNativePageLoader(chapter, preferReaderCache = false)
                 }
                 return Triple(loader, sourceOverride, null)
             }
             null -> Unit
         }
-        thirdPartyContentResolver.getSourceOrder().forEach { kind ->
+        val sourceOrder = thirdPartyContentResolver.getSourceOrder()
+        sourceOrder.forEach { kind ->
             if (kind in excludedKinds) return@forEach
             when (kind) {
                 ContentSourceKind.LOCAL -> if (isDownloaded) {
@@ -201,6 +218,7 @@ class ChapterLoader(
                             manga.title,
                             dbChapter,
                             readerCacheRepository,
+                            preferReaderCache = sourceOrder.shouldPreferReaderCache(kind),
                         ),
                         kind,
                         remote.source.id,
@@ -212,7 +230,14 @@ class ChapterLoader(
                 }
                 ContentSourceKind.PLUGIN -> {
                     chapter.contentSourceLabel = context.stringResource(MR.strings.xyoye_source_plugin)
-                    return Triple(getNativePageLoader(chapter), kind, null)
+                    return Triple(
+                        getNativePageLoader(
+                            chapter,
+                            preferReaderCache = sourceOrder.shouldPreferReaderCache(kind),
+                        ),
+                        kind,
+                        null,
+                    )
                 }
             }
         }
@@ -224,12 +249,41 @@ class ChapterLoader(
         return chapterCache.isChapterFullyCached(manga.title, chapter.chapter)
     }
 
+    /** Checks whether at least one chapter page body is available for cache-only reading. */
+    private fun hasReadableChapterCache(chapter: ReaderChapter): Boolean {
+        return chapterCache.hasReadableChapterCache(manga.title, chapter.chapter)
+    }
+
     /** Creates a local download chapter loader. */
     private fun createReaderCachePageLoader(chapter: ReaderChapter): PageLoader {
-        val manifest = checkNotNull(chapterCache.getCompleteManifest(manga.title, chapter.chapter)) {
+        val manifest = checkNotNull(chapterCache.getReadableManifest(manga.title, chapter.chapter)) {
             "Requested cached chapter is unavailable"
         }
-        return ReaderCachePageLoader(manifest, chapterCache)
+        return ReaderCachePageLoader(manifest, chapterCache) { pageNumber ->
+            context.stringResource(MR.strings.xyoye_reader_cache_missing_page, pageNumber)
+        }
+    }
+
+    /**
+     * Creates a cache loader fully independent of database entities using stable chapter identity.
+     *
+     * @param chapter Reader Chapter.
+     * @return Original Page Loader.
+     */
+    private fun createStandaloneCachePageLoader(chapterId: String): PageLoader {
+        val manifest = if (cacheVariantKind != null && cacheSourceKey != null) {
+            // Cache-management entries must choose the best variant within the specified source and never fall back to another source.
+            readerCacheRepository.getReadableManifest(chapterId, cacheVariantKind, cacheSourceKey)
+        } else {
+            // Support legacy cache-only entries by using the globally best variant when source identity is absent.
+            readerCacheRepository.getReadableManifest(chapterId)
+        }
+        checkNotNull(manifest) {
+            "Requested standalone cached chapter is unavailable"
+        }
+        return ReaderCachePageLoader(manifest, chapterCache) { pageNumber ->
+            context.stringResource(MR.strings.xyoye_reader_cache_missing_page, pageNumber)
+        }
     }
 
     /** Creates a local download chapter loader. */
@@ -241,9 +295,13 @@ class ChapterLoader(
      * Returns the original page loader of the local manga or plugin source.
      *
      * @param chapter Reader Chapter.
+     * @param preferReaderCache Whether the plugin page gives priority to a unified cache.
      * @return Original Page Loader.
      */
-    private fun getNativePageLoader(chapter: ReaderChapter): PageLoader {
+    private fun getNativePageLoader(
+        chapter: ReaderChapter,
+        preferReaderCache: Boolean,
+    ): PageLoader {
         return when {
             source is LocalSource -> source.getFormat(chapter.chapter.toSChapter()).let { format ->
                 when (format) {
@@ -252,7 +310,15 @@ class ChapterLoader(
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
-            source is HttpSource -> HttpPageLoader(chapter, manga.title, source, chapterCache, appScope, canLoadAhead)
+            source is HttpSource -> HttpPageLoader(
+                chapter,
+                manga.title,
+                source,
+                chapterCache,
+                appScope,
+                canLoadAhead,
+                preferReaderCache,
+            )
             source is StubSource -> error(context.stringResource(MR.strings.source_not_installed, source.toString()))
             else -> error(context.stringResource(MR.strings.loader_not_implemented_error))
         }

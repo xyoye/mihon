@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import com.xyoye.mihon.cache.ReaderCacheClearScope
 import com.xyoye.mihon.cache.ReaderCachePreferences
 import com.xyoye.mihon.cache.ReaderCacheStats
@@ -72,6 +74,7 @@ object ReaderCacheSettingsScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
+        val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val preferences = remember { context.appGraph.readerCachePreferences }
         val repository = remember { context.appGraph.readerCacheRepository }
@@ -138,7 +141,11 @@ object ReaderCacheSettingsScreen : SearchableSettings {
         }
 
         return listOf(
-            overviewGroup(stats, maxSizeBytes),
+            overviewGroup(
+                stats = stats,
+                maxSizeBytes = maxSizeBytes,
+                onManageClick = { navigator.push(ReaderCacheManagementScreen) },
+            ),
             policyGroup(
                 maxSizeBytes = maxSizeBytes,
                 retentionDays = retentionDays,
@@ -153,9 +160,20 @@ object ReaderCacheSettingsScreen : SearchableSettings {
         )
     }
 
-    /** Create a capacity and retention policy group. */
+    /**
+     * Create a cache usage overview group.
+     *
+     * @param stats Current cache statistics.
+     * @param maxSizeBytes User-configured capacity limit.
+ * @param onConfirm Execute the cleanup callback.
+     * @return Cache overview group.
+     */
     @Composable
-    private fun overviewGroup(stats: ReaderCacheStats?, maxSizeBytes: Long): Preference.PreferenceGroup {
+    private fun overviewGroup(
+        stats: ReaderCacheStats?,
+        maxSizeBytes: Long,
+        onManageClick: () -> Unit,
+    ): Preference.PreferenceGroup {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.xyoye_reader_cache_overview),
             preferenceItems = listOf(
@@ -164,6 +182,11 @@ object ReaderCacheSettingsScreen : SearchableSettings {
                 ) {
                     ReaderCacheOverview(stats, maxSizeBytes)
                 },
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.xyoye_reader_cache_management),
+                    subtitle = stringResource(MR.strings.xyoye_reader_cache_management_summary),
+                    onClick = onManageClick,
+                ),
             ),
         )
     }

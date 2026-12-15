@@ -9,6 +9,7 @@ import com.xyoye.mihon.thirdparty.content.readThirdPartyPageStream
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.loader.ReaderCacheMissingPageException
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
@@ -337,6 +338,9 @@ class PagerPageHolder(
             }
         }
 
+        // Missing cache-only pages are expected placeholders and have no meaningful retry action.
+        errorLayout?.actionRetry?.isVisible = error !is ReaderCacheMissingPageException
+
         val imageUrl = page.imageUrl
         errorLayout?.actionOpenInWebView?.isVisible = imageUrl != null
         if (imageUrl != null) {
@@ -351,8 +355,13 @@ class PagerPageHolder(
             }
         }
 
-        errorLayout?.errorMessage?.text = with(context) { error?.formattedMessage }
-            ?: context.stringResource(MR.strings.decode_image_error)
+        errorLayout?.errorMessage?.text = if (error is ReaderCacheMissingPageException) {
+            // Placeholder pages show only localized page-number text and never expose internal exception types.
+            error.message
+        } else {
+            with(context) { error?.formattedMessage }
+                ?: context.stringResource(MR.strings.decode_image_error)
+        }
 
         errorLayout?.root?.isVisible = true
         return errorLayout!!

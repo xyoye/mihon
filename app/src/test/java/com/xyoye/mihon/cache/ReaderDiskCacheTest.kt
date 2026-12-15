@@ -58,6 +58,49 @@ class ReaderDiskCacheTest {
         assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "page"))
     }
 
+    /** Skips an existing cache when validating source preferences and replaces the cache with new content after full reading. */
+    @Test
+    fun replacesExistingCacheAfterCompletePreferredSourceRead() = runTest {
+        val cache = createCache(this)
+        val oldContent = byteArrayOf(1, 2)
+        val newContent = byteArrayOf(3, 4, 5)
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(oldContent) }
+
+        val actual = cache.openOrCache(
+            namespace = ReaderCacheNamespace.PAGE,
+            key = "page",
+            expectedLength = newContent.size.toLong(),
+            readCacheFirst = false,
+        ) { ByteArrayInputStream(newContent) }.use(InputStreamReader::readAll)
+
+        assertArrayEquals(newContent, actual)
+        assertArrayEquals(
+            newContent,
+            cache.open(ReaderCacheNamespace.PAGE, "page")?.use(InputStreamReader::readAll),
+        )
+    }
+
+    /** Verifies that an interrupted source read leaves no partial entry and preserves the existing complete cache. */
+    @Test
+    fun retainsExistingCacheWhenPreferredSourceReadIsInterrupted() = runTest {
+        val cache = createCache(this)
+        val oldContent = byteArrayOf(1, 2)
+        val newContent = byteArrayOf(3, 4, 5)
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(oldContent) }
+
+        cache.openOrCache(
+            namespace = ReaderCacheNamespace.PAGE,
+            key = "page",
+            expectedLength = newContent.size.toLong(),
+            readCacheFirst = false,
+        ) { ByteArrayInputStream(newContent) }.use { input -> input.read() }
+
+        assertArrayEquals(
+            oldContent,
+            cache.open(ReaderCacheNamespace.PAGE, "page")?.use(InputStreamReader::readAll),
+        )
+    }
+
     /** Validation of reading hits extends the slide retention time. */
     @Test
     fun cacheHitExtendsSlidingExpiration() = runTest {
