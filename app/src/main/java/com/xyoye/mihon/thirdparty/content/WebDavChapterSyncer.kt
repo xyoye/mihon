@@ -2,6 +2,7 @@ package com.xyoye.mihon.thirdparty.content
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.cache.ReaderChapterManifest
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferProgress
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferProgressUnit
@@ -347,12 +348,30 @@ class WebDavChapterSyncer(
             }
             return output
         }
+        val cachedManifest = chapterCache.getCompleteManifest(manga.title, chapter)
+        if (cachedManifest != null) {
+            try {
+                zipCachedChapter(cachedManifest, output, onProgress)
+                return output
+            } catch (error: CancellationException) {
+                output.delete()
+                throw error
+            } catch (_: IOException) {
+                // Capacity or TTL cleanup may race completeness checks; recreate the output and fall back to the plugin.
+                output.delete()
+            }
+        }
         val httpSource = source as? HttpSource ?: return output.also(File::delete).let { null }
-        return runCatching {
-            zipPluginChapter(httpSource, chapter, output, onProgress)
+        val pluginOutput = if (output.exists()) {
             output
+        } else {
+            File.createTempFile("xyoye-sync-", ".cbz", context.cacheDir)
+        }
+        return runCatching {
+            zipPluginChapter(httpSource, chapter, pluginOutput, onProgress)
+            pluginOutput
         }.getOrElse {
-            output.delete()
+            pluginOutput.delete()
             null
         }
     }
@@ -364,6 +383,45 @@ class WebDavChapterSyncer(
                 zip.putNextEntry(ZipEntry(file.name ?: return@forEach))
                 file.openInputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
+            }
+        }
+    }
+
+    /**
+     * Generates a CBZ in unified cache-manifest page order.
+     *
+     * @param manifest Cache manifest whose page bodies were confirmed complete.
+     * @param output Temporary CBZ output file.
+     * @param onProgress Page packaging progress callback.
+     * @throws IOException When a page is removed or becomes unreadable during packaging.
+     */
+    private fun zipCachedChapter(
+        manifest: ReaderChapterManifest,
+        output: File,
+        onProgress: (ThirdPartyTransferProgress) -> Unit,
+    ) {
+        ZipOutputStream(output.outputStream().buffered()).use { zip ->
+            manifest.pages.forEachIndexed { index, page ->
+                val input = chapterCache.openCachedPage(page)
+                    ?: throw IOException("Cached page was removed")
+                input.use {
+                    val extension = page.imageUrl.orEmpty()
+                        .ifBlank { page.url }
+                        .substringAfterLast('.', "jpg")
+                        .substringBefore('?')
+                        .ifBlank { "jpg" }
+                    zip.putNextEntry(ZipEntry("%03d.%s".format(Locale.ENGLISH, index + 1, extension)))
+                    input.copyTo(zip)
+                    zip.closeEntry()
+                }
+                onProgress(
+                    ThirdPartyTransferProgress(
+                        state = ThirdPartyTransferState.PREPARING,
+                        current = (index + 1).toLong(),
+                        total = manifest.pages.size.toLong(),
+                        unit = ThirdPartyTransferProgressUnit.PAGES,
+                    ),
+                )
             }
         }
     }

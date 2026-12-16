@@ -2,6 +2,9 @@ package com.xyoye.mihon.thirdparty.content
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.cache.ReaderCacheVariantKind
+import com.xyoye.mihon.cache.ReaderCachedPage
+import com.xyoye.mihon.cache.ReaderChapterManifest
 import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
@@ -31,6 +34,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.zip.ZipInputStream
 
 /**
  * @author xyoye1997@outlook.com
@@ -167,6 +171,54 @@ class WebDavChapterSyncerTest {
         }
     }
 
+    /** If you verify that there is no local download and no available plugin, you can still sync from the full reader cache. */
+    @Test
+    fun syncsToThirdPartySourceFromCompleteReaderCache() = runTest {
+        val fixture = createFixture(
+            cachedPages = listOf(
+                "first-page".encodeToByteArray(),
+                "second-page".encodeToByteArray(),
+            ),
+        )
+        var destinationQueryCount = 0
+        var uploadedArchive = ByteArray(0)
+        coEvery { fixture.webDavClient.propFind(fixture.config, emptyList(), 0) } returns emptyList()
+        coEvery { fixture.webDavClient.propFind(fixture.config, fixture.destination, 0) } coAnswers {
+            if (destinationQueryCount++ == 0) {
+                throw WebDavException.NotFound()
+            }
+            listOf(remoteChapter(contentLength = 32L))
+        }
+        coEvery { fixture.webDavClient.makeCollection(any(), any()) } returns Unit
+        coEvery { fixture.webDavClient.put(fixture.config, any(), any(), false) } coAnswers {
+            val sink = okio.Buffer()
+            arg<okhttp3.RequestBody>(2).writeTo(sink)
+            uploadedArchive = sink.readByteArray()
+            null
+        }
+        coEvery { fixture.webDavClient.move(fixture.config, any(), fixture.destination, false) } returns Unit
+        coEvery { fixture.webDavClient.delete(any(), any()) } returns Unit
+
+        val result = fixture.syncer.sync(
+            fixture.config.id,
+            fixture.manga,
+            fixture.chapter,
+            fixture.source,
+        )
+
+        val entries = ZipInputStream(ByteArrayInputStream(uploadedArchive)).use { zip ->
+            buildList {
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    add(entry.name to zip.readBytes().decodeToString())
+                    entry = zip.nextEntry
+                }
+            }
+        }
+        result shouldBe ChapterSyncResult.Success
+        entries shouldBe listOf("001.jpg" to "first-page", "002.jpg" to "second-page")
+    }
+
     /** Creates a non-empty remote chapter resource for testing. */
     private fun remoteChapter(contentLength: Long): WebDavResource {
         return WebDavResource(
@@ -179,7 +231,10 @@ class WebDavChapterSyncerTest {
     }
 
     /** Creates a synchronized test environment with a single WebDAV instance. */
-    private fun createFixture(withLocalArchive: Boolean = false): Fixture {
+    private fun createFixture(
+        withLocalArchive: Boolean = false,
+        cachedPages: List<ByteArray> = emptyList(),
+    ): Fixture {
         val preferenceStore = InMemoryPreferenceStore()
         val preferences = ThirdPartySourcePreferences(preferenceStore, Json { ignoreUnknownKeys = true })
         val config = ThirdPartySourceConfig(
@@ -225,12 +280,29 @@ class WebDavChapterSyncerTest {
             coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
             coEvery { upsert(any(), any(), any(), any()) } returns true
         }
+        val cachedManifest = cachedPages.takeIf(List<ByteArray>::isNotEmpty)?.let { pageBodies ->
+            ReaderChapterManifest(
+                variantKind = ReaderCacheVariantKind.THIRD_PARTY,
+                sourceKey = "cache-source",
+                variantKey = "cache-variant",
+                updatedAtMillis = 1L,
+                pages = pageBodies.mapIndexed { index, _ ->
+                    ReaderCachedPage(index, "%03d.jpg".format(index + 1), cacheKey = "cached-$index")
+                },
+            )
+        }
+        val chapterCache = mockk<ChapterCache> {
+            every { getCompleteManifest("十罪", chapter) } returns cachedManifest
+            cachedManifest?.pages?.forEachIndexed { index, page ->
+                every { openCachedPage(page) } answers { ByteArrayInputStream(cachedPages[index]) }
+            }
+        }
         val syncer = WebDavChapterSyncer(
             context = context,
             preferences = preferences,
             downloadProvider = downloadProvider,
             downloadCache = mockk<DownloadCache>(),
-            chapterCache = mockk<ChapterCache>(),
+            chapterCache = chapterCache,
             chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
             webDavClient = webDavClient,
