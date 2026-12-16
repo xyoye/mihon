@@ -617,12 +617,64 @@ class ReaderCacheRepository(
             val reference = ReaderManifestReference(variantKey, manifestKey, updatedAtMillis)
             val variants = (listOf(reference) + current.variants.filterNot { it.variantKey == variantKey })
                 .sortedByDescending(ReaderManifestReference::updatedAtMillis)
-            val retained = variants.take(MAX_VARIANTS_PER_CHAPTER)
+            val manifestsByVariantKey = variants.mapNotNull { candidate ->
+                readManifest(candidate.manifestKey)?.let { candidate.variantKey to it }
+            }.toMap()
+            val retainedVariantKeys = selectRetainedVariantKeys(manifestsByVariantKey.values)
+            val retained = variants.filter { candidate -> candidate.variantKey in retainedVariantKeys }
+            val dropped = variants.filterNot { candidate -> candidate.variantKey in retainedVariantKeys }
             if (writeIndex(indexKey, ReaderChapterCacheIndex(variants = retained))) {
-                variants.drop(MAX_VARIANTS_PER_CHAPTER).forEach { dropped ->
-                    diskCache.remove(ReaderCacheNamespace.CHAPTER_MANIFEST, dropped.manifestKey)
+                removeDroppedVariants(dropped, manifestsByVariantKey)
+            }
+        }
+    }
+
+    /**
+     * Retain the latest version and the most readable version by source, with no fixed upper limit on the number of sources.
+     *
+     * @param manifests All content versions that can still be read in the current chapter.
+     * @return Primary key of the content version that needs to be retained.
+     */
+    private fun selectRetainedVariantKeys(manifests: Collection<ReaderChapterManifest>): Set<String> {
+        return manifests
+            .groupBy { manifest -> manifest.variantKind to manifest.sourceKey }
+            .values
+            .flatMapTo(mutableSetOf()) { sourceManifests ->
+                buildList {
+                    // The latest version describes the page structure currently returned by the source and must be retained even if the page body has not yet started to be cached.
+                    sourceManifests.maxByOrNull(ReaderChapterManifest::updatedAtMillis)
+                        ?.let { latest -> add(latest.variantKey) }
+
+                    // Continue to retain the old, most readable version when the new version has not yet been fully cached, to avoid immediate disruption of offline reading due to source refreshes.
+                    selectReadableManifest(sourceManifests)
+                        ?.let { readable -> add(readable.variantKey) }
                 }
             }
+    }
+
+    /**
+     * Delete historical manifests and page bodies that have lost their index references.
+     *
+     * @param dropped References to historical manifests to be deleted.
+     * @param manifestsByVariantKey Mapping of content version primary key to manifest body.
+     */
+    private fun removeDroppedVariants(
+        dropped: List<ReaderManifestReference>,
+        manifestsByVariantKey: Map<String, ReaderChapterManifest>,
+    ) {
+        if (dropped.isEmpty()) return
+        val droppedManifestKeys = dropped.mapTo(mutableSetOf(), ReaderManifestReference::manifestKey)
+        val protectedPageKeys = collectReferencedPageKeys(droppedManifestKeys)
+        dropped
+            .mapNotNull { reference -> manifestsByVariantKey[reference.variantKey] }
+            .flatMap(ReaderChapterManifest::pages)
+            .map(ReaderCachedPage::cacheKey)
+            .filter(String::isNotEmpty)
+            .filterNot(protectedPageKeys::contains)
+            .toSet()
+            .forEach { cacheKey -> diskCache.remove(ReaderCacheNamespace.PAGE, cacheKey) }
+        dropped.forEach { reference ->
+            diskCache.remove(ReaderCacheNamespace.CHAPTER_MANIFEST, reference.manifestKey)
         }
     }
 
@@ -1059,6 +1111,5 @@ class ReaderCacheRepository(
     companion object {
         private const val KEY_SEPARATOR = "\u0000"
         private const val PLUGIN_PAGE_LIST_FRESH_MILLIS = 60L * 60 * 1000
-        private const val MAX_VARIANTS_PER_CHAPTER = 8
     }
 }

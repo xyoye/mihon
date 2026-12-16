@@ -425,6 +425,89 @@ class ReaderCacheRepositoryTest {
         assertEquals(2, source.pageCount)
     }
 
+    /** Verify that a single chapter retains all sources above the old ceiling. */
+    @Test
+    fun chapterCacheDoesNotLimitSourceCount() = runTest {
+        val fixture = createFixture(this)
+        repeat(12) { sourceIndex ->
+            val sourceKey = "dav-$sourceIndex"
+            val pageKey = fixture.repository.thirdPartyPageKey(
+                sourceId = sourceKey,
+                pathSegments = listOf("source", "manga", "chapter-$sourceIndex.cbz"),
+                version = "etag-$sourceIndex",
+                pageName = "001.webp",
+            )
+            fixture.repository.openOrCacheThirdPartyPage(pageKey, 1L) {
+                ByteArrayInputStream(byteArrayOf(sourceIndex.toByte()))
+            }.use { it.readBytes() }
+            fixture.repository.saveThirdPartyManifest(
+                mangaTitle = MANGA_TITLE,
+                chapter = fixture.chapter,
+                sourceKey = sourceKey,
+                pages = listOf(ReaderCachedPage(0, "001.webp", cacheKey = pageKey)),
+            )
+        }
+
+        val sources = fixture.repository.listCachedManga().single().chapters.single().sources
+
+        assertEquals(12, sources.size)
+        assertEquals((0 until 12).mapTo(mutableSetOf()) { "dav-$it" }, sources.mapTo(mutableSetOf()) { it.sourceKey })
+    }
+
+    /** Verify that the same source only keeps the latest and the old best readable version. */
+    @Test
+    fun sourceRefreshRetainsLatestAndBestReadableVariants() = runTest {
+        val fixture = createFixture(this)
+        val oldPages = listOf(
+            Page(0, "old-0", "https://example/old/0"),
+            Page(1, "old-1", "https://example/old/1"),
+        )
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, oldPages)
+        oldPages.forEachIndexed { index, page ->
+            fixture.repository.putPluginPage(
+                SOURCE_ID,
+                page.imageUrl!!,
+                ByteArrayInputStream(byteArrayOf(index.toByte())),
+            )
+        }
+        val newPages = listOf(
+            Page(0, "new-0", "https://example/new/0"),
+            Page(1, "new-1", "https://example/new/1"),
+        )
+
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, newPages)
+
+        assertEquals(
+            newPages.map(Page::imageUrl),
+            fixture.repository.getPluginPages(MANGA_TITLE, fixture.chapter, SOURCE_ID)?.map(Page::imageUrl),
+        )
+        assertEquals(
+            oldPages.map(Page::imageUrl),
+            fixture.repository.getReadableManifest(MANGA_TITLE, fixture.chapter)
+                ?.pages
+                ?.map(ReaderCachedPage::imageUrl),
+        )
+
+        newPages.forEachIndexed { index, page ->
+            fixture.repository.putPluginPage(
+                SOURCE_ID,
+                page.imageUrl!!,
+                ByteArrayInputStream(byteArrayOf((index + 10).toByte())),
+            )
+        }
+        // The best version is reassessed when the same page structure is saved again, at which point the old complete version can be safely phased out.
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, newPages)
+
+        assertEquals(
+            newPages.map(Page::imageUrl),
+            fixture.repository.getReadableManifest(MANGA_TITLE, fixture.chapter)
+                ?.pages
+                ?.map(ReaderCachedPage::imageUrl),
+        )
+        assertEquals(false, fixture.repository.containsPluginPage(SOURCE_ID, oldPages.first().imageUrl!!))
+        assertEquals(false, fixture.repository.containsPluginPage(SOURCE_ID, oldPages.last().imageUrl!!))
+    }
+
     /** Decoding is still normal when verifying that the initial chapter manifest lacks an optional source snapshot. */
     @Test
     fun initialManifestAllowsMissingOptionalSourceSnapshot() {
