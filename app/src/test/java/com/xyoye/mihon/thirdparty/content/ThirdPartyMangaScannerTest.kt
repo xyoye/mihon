@@ -1,5 +1,6 @@
 package com.xyoye.mihon.thirdparty.content
 
+import android.content.Context
 import com.xyoye.mihon.content.ChapterIdentityResolver
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig
@@ -23,9 +24,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import java.io.File
 import java.io.IOException
 
 /**
@@ -34,6 +37,10 @@ import java.io.IOException
  * @desc Verifies full third-party scans, resource filtering, and fallback to cached results on failure.
  */
 class ThirdPartyMangaScannerTest {
+
+    // Scanning cache files using a separate temporary directory to avoid sharing status between tests.
+    @TempDir
+    lateinit var temporaryDirectory: File
 
     /** Once a successful release has been validated, the chapter can be merged into an instance matching state with the global one. */
     @Test
@@ -199,7 +206,11 @@ class ThirdPartyMangaScannerTest {
         }
         val scanner = ThirdPartyMangaScanner(
             preferences = preferences,
-            cacheStore = ThirdPartyMangaScanCacheStore(preferenceStore, json),
+            cacheStore = ThirdPartyMangaScanCacheStore(
+                context = mockk<Context> { every { cacheDir } returns temporaryDirectory },
+                preferenceStore = preferenceStore,
+                json = json,
+            ),
             downloadProvider = downloadProvider,
             chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
