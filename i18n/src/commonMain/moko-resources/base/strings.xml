@@ -1106,6 +1106,7 @@
     <string name="xyoye_connection_failed_detail">Connection failed: %s</string>
     <string name="xyoye_enabled">Enabled</string>
     <string name="xyoye_allow_as_download_source">Allow as download source</string>
+    <string name="xyoye_reader_prefetch_pages">Reading prefetch pages (default: 2)</string>
     <string name="xyoye_download_from_third_party">Download from third-party sources</string>
     <string name="xyoye_download_from_plugin_source">Download from extension source</string>
     <string name="xyoye_download_from_third_party_summary">Prefer matched third-party sources and fall back to the extension if all fail</string>

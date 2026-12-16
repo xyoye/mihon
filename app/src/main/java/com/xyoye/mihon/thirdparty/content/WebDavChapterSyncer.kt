@@ -267,6 +267,12 @@ class WebDavChapterSyncer(
             is WebDavException.NotFound -> if (isRootRequest) "webdav_root_not_found" else "webdav_not_found"
             is WebDavException.Timeout -> "webdav_timeout"
             is WebDavException.Protocol -> statusCode?.let { "webdav_protocol_$it" } ?: "webdav_protocol_error"
+            is WebDavException.RangeUnsupported -> statusCode?.let { "webdav_range_unsupported_$it" }
+                ?: "webdav_range_unsupported"
+            is WebDavException.ResourceChanged -> statusCode?.let { "webdav_resource_changed_$it" }
+                ?: "webdav_resource_changed"
+            is WebDavException.InvalidRangeResponse -> statusCode?.let { "webdav_invalid_range_$it" }
+                ?: "webdav_invalid_range"
             is WebDavException.Server -> "webdav_server_$statusCode"
             is WebDavException.Network -> "webdav_network_error"
             else -> javaClass.simpleName.ifBlank { "unknown_error" }

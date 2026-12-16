@@ -44,6 +44,9 @@ class ReaderDiskCache(
     // Cache entries identified by namespace and hash file name.
     private val entries = mutableMapOf<CacheIdentity, CacheEntry>()
 
+    // The total number of bytes of valid cache, excluding entries to be deleted, to avoid traversing all files every time a page is submitted.
+    private var activeBytes = 0L
+
     // Whether the disk directory has been scanned to create an index.
     private var loaded = false
 
@@ -57,7 +60,7 @@ class ReaderDiskCache(
         appScope.launch(Dispatchers.IO) {
             synchronized(lock) {
                 loadLocked()
-                trimLocked()
+                trimCapacityLocked()
             }
         }
         appScope.launch(Dispatchers.IO) {
@@ -86,14 +89,14 @@ class ReaderDiskCache(
                 return null
             }
             if (!entry.file.exists()) {
-                entries.remove(entry.identity)
+                discardMissingLocked(entry)
                 return null
             }
             touchLocked(entry)
             val stream = try {
                 FileInputStream(entry.file)
             } catch (_: IOException) {
-                entries.remove(entry.identity)
+                discardMissingLocked(entry)
                 return null
             }
             entry.leaseCount++
@@ -177,11 +180,21 @@ class ReaderDiskCache(
                 return false
             }
             if (!entry.file.exists()) {
-                entries.remove(entry.identity)
+                discardMissingLocked(entry)
                 return false
             }
             return true
         }
+    }
+
+    /**
+     * Determines whether a single entry of the specified size is allowed to enter the cache.
+     *
+     * @param expectedLength Expected body length; null if unknown.
+     * @return Returns true when the current total cache budget has not been exceeded.
+     */
+    fun canStore(expectedLength: Long?): Boolean {
+        return expectedLength == null || expectedLength in 1..normalizedMaxSize()
     }
 
     /**
@@ -195,7 +208,11 @@ class ReaderDiskCache(
         synchronized(lock) {
             loadLocked()
             val entry = entries[identity(namespace, key)] ?: return null
-            if (entry.pendingDelete || isExpiredLocked(entry) || !entry.file.exists()) return null
+            if (entry.pendingDelete || isExpiredLocked(entry)) return null
+            if (!entry.file.exists()) {
+                discardMissingLocked(entry)
+                return null
+            }
             return entry.size
         }
     }
@@ -245,6 +262,7 @@ class ReaderDiskCache(
         synchronized(lock) {
             loadLocked()
             removeExpiredLocked()
+            removeMissingLocked()
             var pageBytes = 0L
             var metadataBytes = 0L
             entries.values.filterNot { it.pendingDelete }.forEach { entry ->
@@ -255,7 +273,7 @@ class ReaderDiskCache(
                 }
             }
             return ReaderCacheStats(
-                totalBytes = pageBytes + metadataBytes,
+                totalBytes = activeBytes,
                 pageBytes = pageBytes,
                 metadataBytes = metadataBytes,
                 entryCount = entries.values.count { !it.pendingDelete },
@@ -294,7 +312,8 @@ class ReaderDiskCache(
     fun trim() {
         synchronized(lock) {
             loadLocked()
-            trimLocked()
+            removeExpiredLocked()
+            trimCapacityLocked()
         }
     }
 
@@ -346,7 +365,8 @@ class ReaderDiskCache(
                 size = target.length(),
                 lastAccessMillis = now,
             )
-            trimLocked(protectedIdentity = pending.identity)
+            activeBytes += target.length()
+            trimCapacityLocked(protectedIdentity = pending.identity)
             return true
         }
     }
@@ -361,6 +381,7 @@ class ReaderDiskCache(
     private fun loadLocked() {
         if (loaded) return
         loaded = true
+        activeBytes = 0L
         obsoleteRoots.forEach(File::deleteRecursively)
         ReaderCacheNamespace.entries.forEach { namespace ->
             val directory = File(root, namespace.directoryName)
@@ -376,24 +397,32 @@ class ReaderDiskCache(
                     size = file.length(),
                     lastAccessMillis = file.lastModified().coerceAtLeast(0L),
                 )
+                activeBytes += file.length()
             }
         }
         removeExpiredLocked()
     }
 
-    /** Removes expired entries and evicts by least-recent access until the capacity limit is met. */
-    private fun trimLocked(protectedIdentity: CacheIdentity? = null) {
-        removeExpiredLocked()
+    /**
+     * Converge the valid cache to the capacity limit in the order of most recent access.
+     *
+     * Regular page submissions are O(1) when within capacity; expired entries are scanned and candidates for eviction are sorted only after the limit is exceeded.
+     *
+     * @param protectedIdentity The identity of an entry that has just been submitted and cannot be immediately discarded.
+     */
+    private fun trimCapacityLocked(protectedIdentity: CacheIdentity? = null) {
         val maxSize = normalizedMaxSize()
-        var totalSize = entries.values.filterNot { it.pendingDelete }.sumOf(CacheEntry::size)
-        while (totalSize > maxSize) {
-            val candidate = entries.values
-                .asSequence()
-                .filter { it.identity != protectedIdentity && !it.pendingDelete }
-                // Page body takes precedence over small manifests for eviction, avoiding situations where the body remains but the chapter structure is lost.
-                .minWithOrNull(compareBy<CacheEntry>({ it.identity.namespace.isMetadata }, { it.lastAccessMillis }))
-                ?: break
-            totalSize -= candidate.size
+        if (activeBytes <= maxSize) return
+        removeExpiredLocked()
+        if (activeBytes <= maxSize) return
+        val candidates = entries.values
+            .asSequence()
+            .filter { it.identity != protectedIdentity && !it.pendingDelete }
+            // Page body takes precedence over small manifests for eviction, avoiding situations where the body remains but the chapter structure is lost.
+            .sortedWith(compareBy<CacheEntry>({ it.identity.namespace.isMetadata }, { it.lastAccessMillis }))
+            .iterator()
+        while (activeBytes > maxSize && candidates.hasNext()) {
+            val candidate = candidates.next()
             scheduleRemovalLocked(candidate)
         }
     }
@@ -401,6 +430,13 @@ class ReaderDiskCache(
     /** Remove all entries that have exceeded the sliding retention time from the readable index. */
     private fun removeExpiredLocked() {
         entries.values.filter(::isExpiredLocked).forEach(::scheduleRemovalLocked)
+    }
+
+    /**
+     * Remove the index of body files that have been purged by the system or externally to prevent capacity statistics from retaining invalid bytes for an extended period.
+     */
+    private fun removeMissingLocked() {
+        entries.values.filterNot { entry -> entry.file.exists() }.forEach(::discardMissingLocked)
     }
 
     /** Determine whether the entry has exceeded the number of days without access configured by the user. */
@@ -431,6 +467,7 @@ class ReaderDiskCache(
     private fun scheduleRemovalLocked(entry: CacheEntry) {
         if (entry.pendingDelete) return
         entry.pendingDelete = true
+        activeBytes = (activeBytes - entry.size).coerceAtLeast(0L)
         if (entry.leaseCount == 0) removeImmediatelyLocked(entry)
     }
 
@@ -444,8 +481,15 @@ class ReaderDiskCache(
 
     /** Immediately delete the specified entry from the index and file system. */
     private fun removeImmediatelyLocked(entry: CacheEntry) {
+        if (!entry.pendingDelete) activeBytes = (activeBytes - entry.size).coerceAtLeast(0L)
         if (entries[entry.identity] === entry) entries.remove(entry.identity)
         entry.file.delete()
+    }
+
+    /** Remove cached files that no longer exist from the in-memory index. */
+    private fun discardMissingLocked(entry: CacheEntry) {
+        if (!entry.pendingDelete) activeBytes = (activeBytes - entry.size).coerceAtLeast(0L)
+        if (entries[entry.identity] === entry) entries.remove(entry.identity)
     }
 
     /** Create a disk identity based on the namespace and the original key. */

@@ -94,6 +94,64 @@ class WebDavRangeInputStreamTest {
         )
     }
 
+    /** Authentication of the echo over the request area failed before any byte was given to the consumer. */
+    @Test
+    fun rejectsResponseBodyLongerThanExpected() {
+        val call = FakeCall { callback ->
+            callback.onResponse(
+                this,
+                Response.Builder()
+                    .request(request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("Partial Content")
+                    .body(byteArrayOf(1, 2, 3, 4, 5).toResponseBody())
+                    .build(),
+            )
+        }
+
+        val error = runCatching {
+            WebDavRangeInputStream(
+                call = call,
+                expectedLength = 4L,
+                validateResponse = { },
+                mapError = { it },
+                onResult = { },
+            ).use { it.readBytes() }
+        }.exceptionOrNull()
+
+        assertInstanceOf(WebDavException.InvalidRangeResponse::class.java, error)
+    }
+
+    /** An invalid error that returns a stable area at the end of the validation response. */
+    @Test
+    fun rejectsResponseBodyShorterThanExpected() {
+        val call = FakeCall { callback ->
+            callback.onResponse(
+                this,
+                Response.Builder()
+                    .request(request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("Partial Content")
+                    .body(byteArrayOf(1, 2, 3).toResponseBody())
+                    .build(),
+            )
+        }
+
+        val error = runCatching {
+            WebDavRangeInputStream(
+                call = call,
+                expectedLength = 4L,
+                validateResponse = { },
+                mapError = { it },
+                onResult = { },
+            ).use { it.readBytes() }
+        }.exceptionOrNull()
+
+        assertInstanceOf(WebDavException.InvalidRangeResponse::class.java, error)
+    }
+
     /**
      *    author: xyoye1997@outlook.com
      *    time  : 2026/12/10

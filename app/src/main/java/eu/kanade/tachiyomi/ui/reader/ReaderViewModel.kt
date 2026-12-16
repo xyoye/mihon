@@ -13,6 +13,7 @@ import com.xyoye.mihon.cache.ReaderCacheRepository
 import com.xyoye.mihon.cache.ReaderCacheVariantKind
 import com.xyoye.mihon.cache.selectCachedChapterIdentity
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
+import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import dev.zacsweers.metro.AppScope
@@ -378,6 +379,8 @@ class ReaderViewModel(
      * trigger deletion of the downloaded chapters.
      */
     fun onActivityFinish() {
+        // Cancel the current page before loader preloads so leaving the reader cannot retain a remote request.
+        (state.value.viewerChapters?.currChapter?.pageLoader as? ThirdPartyPageLoader)?.onChapterDeselected()
         if (isCacheOnly) return
         deletePendingChapters()
     }
@@ -565,6 +568,11 @@ class ReaderViewModel(
 
         withContext(Dispatchers.Main) {
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)
+            val previousChapters = mutableState.value.viewerChapters
+            if (previousChapters?.currChapter !== newChapters.currChapter) {
+                // Stop old-chapter preloading immediately and give the new current page network priority.
+                (previousChapters?.currChapter?.pageLoader as? ThirdPartyPageLoader)?.onChapterDeselected()
+            }
             mutableState.update {
                 // Add new references first to avoid unnecessary recycling
                 newChapters.ref()
@@ -716,6 +724,9 @@ class ReaderViewModel(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+
+        // Remote loaders coordinate current-page priority and direction-aware background preloading.
+        (selectedChapter.pageLoader as? ThirdPartyPageLoader)?.onPageSelected(page)
 
         // Save last page read and mark as read if needed
         updateChapterProgress(selectedChapter, page)

@@ -27,7 +27,7 @@ class WebDavClientTest {
             """<?xml version="1.0" encoding="utf-8"?>
                 <d:multistatus xmlns:d="DAV:">
                   <d:response><d:href>/root/十罪/</d:href><d:propstat><d:prop><d:displayname>十罪</d:displayname><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
-                  <d:response><d:href>/root/十罪/第47话.cbz</d:href><d:propstat><d:prop><d:displayname>第47话.cbz</d:displayname><d:getcontentlength>3145728</d:getcontentlength><d:getetag>"etag-47"</d:getetag></d:prop></d:propstat></d:response>
+                  <d:response><d:href>/root/十罪/第47话.cbz</d:href><d:propstat><d:prop><d:displayname>第47话.cbz</d:displayname><d:getcontentlength>3145728</d:getcontentlength><d:getetag>"etag-47"</d:getetag><d:getlastmodified>Wed, 16 Dec 2026 00:00:00 GMT</d:getlastmodified></d:prop></d:propstat></d:response>
                 </d:multistatus>
             """.trimIndent(),
         )
@@ -36,6 +36,7 @@ class WebDavClientTest {
         resources[0].isDirectory shouldBe true
         resources[1].contentLength shouldBe 3_145_728L
         resources[1].etag shouldBe "\"etag-47\""
+        resources[1].lastModified shouldBe "Wed, 16 Dec 2026 00:00:00 GMT"
     }
 
     /** Authentication of DTDs that may declare an external entity was rejected before entering the platform parser. */

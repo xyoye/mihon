@@ -45,11 +45,21 @@ data class ThirdPartySourceConfig(
     // Whether to allow editing configurations to load saved passwords from encrypted storage.
     val showPasswordOnEdit: Boolean = false,
     val timeoutSeconds: Int = DEFAULT_TIMEOUT_SECONDS,
+    // Remote reading of pre-pages; 0 indicates the application of default values.
+    val readerPrefetchPages: Int = DEFAULT_READER_PREFETCH_PAGES_SETTING,
 ) {
+    // The number of remote reading pre-pages actually used in the current instance.
+    val effectiveReaderPrefetchPages: Int
+        get() = readerPrefetchPages.takeIf { it > 0 } ?: DEFAULT_READER_PREFETCH_PAGES
+
     companion object {
         const val DEFAULT_TIMEOUT_SECONDS = 10
         const val MIN_TIMEOUT_SECONDS = 3
         const val MAX_TIMEOUT_SECONDS = 120
+        const val DEFAULT_READER_PREFETCH_PAGES_SETTING = 0
+        const val DEFAULT_READER_PREFETCH_PAGES = 2
+        const val MIN_READER_PREFETCH_PAGES = 0
+        const val MAX_READER_PREFETCH_PAGES = 10
     }
 }
 
@@ -86,6 +96,10 @@ data class ThirdPartySourceSettings(
                     timeoutSeconds = it.timeoutSeconds.coerceIn(
                         ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS,
                         ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS,
+                    ),
+                    readerPrefetchPages = it.readerPrefetchPages.coerceIn(
+                        ThirdPartySourceConfig.MIN_READER_PREFETCH_PAGES,
+                        ThirdPartySourceConfig.MAX_READER_PREFETCH_PAGES,
                     ),
                 )
             }

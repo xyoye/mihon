@@ -86,6 +86,7 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -127,6 +128,9 @@ object ThirdPartySourceSettingsScreen : Screen() {
         var timeout by remember { mutableStateOf(ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS.toString()) }
         var enabled by remember { mutableStateOf(true) }
         var downloadEnabled by remember { mutableStateOf(true) }
+        var readerPrefetchPages by remember {
+            mutableStateOf(ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING)
+        }
         var showPasswordOnEdit by remember { mutableStateOf(false) }
         var showPasswordOnEditInitiallyEnabled by remember { mutableStateOf(false) }
         var initialName by remember { mutableStateOf("") }
@@ -136,6 +140,9 @@ object ThirdPartySourceSettingsScreen : Screen() {
         var initialTimeout by remember { mutableStateOf("") }
         var initialEnabled by remember { mutableStateOf(true) }
         var initialDownloadEnabled by remember { mutableStateOf(true) }
+        var initialReaderPrefetchPages by remember {
+            mutableStateOf(ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING)
+        }
         var initialShowPasswordOnEdit by remember { mutableStateOf(false) }
         var discardChangesVisible by remember { mutableStateOf(false) }
         var connectionTestJob by remember { mutableStateOf<Job?>(null) }
@@ -198,6 +205,8 @@ object ThirdPartySourceSettingsScreen : Screen() {
             timeout = (config?.timeoutSeconds ?: ThirdPartySourceConfig.DEFAULT_TIMEOUT_SECONDS).toString()
             enabled = config?.enabled ?: true
             downloadEnabled = config?.downloadEnabled ?: true
+            readerPrefetchPages = config?.readerPrefetchPages
+                ?: ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING
             showPasswordOnEdit = showPasswordOnEditInitiallyEnabled
             initialName = name
             initialBaseUrl = baseUrl
@@ -206,6 +215,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
             initialTimeout = timeout
             initialEnabled = enabled
             initialDownloadEnabled = downloadEnabled
+            initialReaderPrefetchPages = readerPrefetchPages
             initialShowPasswordOnEdit = showPasswordOnEdit
             discardChangesVisible = false
             connectionTestMessage = null
@@ -233,6 +243,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 username = username.trim(),
                 enabled = enabled,
                 downloadEnabled = downloadEnabled,
+                readerPrefetchPages = readerPrefetchPages,
                 showPasswordOnEdit = showPasswordOnEdit,
                 timeoutSeconds = timeoutSeconds,
             )
@@ -269,6 +280,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
             timeout != initialTimeout ||
             enabled != initialEnabled ||
             downloadEnabled != initialDownloadEnabled ||
+            readerPrefetchPages != initialReaderPrefetchPages ||
             showPasswordOnEdit != initialShowPasswordOnEdit
 
         /** Direct return or request for waiver of confirmation based on whether the form has changed. */
@@ -315,6 +327,8 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 onEnabledChange = { enabled = it },
                 downloadEnabled = downloadEnabled,
                 onDownloadEnabledChange = { downloadEnabled = it },
+                readerPrefetchPages = readerPrefetchPages,
+                onReaderPrefetchPagesChange = { readerPrefetchPages = it },
                 showPasswordOnEdit = showPasswordOnEdit,
                 showPasswordOnEditEnabled = showPasswordOnEditEnabled,
                 onShowPasswordOnEditChange = { showPasswordOnEdit = it },
@@ -792,6 +806,8 @@ private fun SourceInstanceEmptyState(onAdd: () -> Unit) {
  * @param onEnabledChange Enabled-state change callback.
  * @param dragEnabled Whether to allow drag-ordering.
  * @param onEnabledChange Enabled-state change callback.
+ * @param reorderScope Sort Item Field.
+ * @param onEnabledChange Enabled-state change callback.
  * @param onEdit Opens the instance editor.
  * @param dragEnabled Whether to allow drag-ordering.
  * @param onEnabledChange Enabled-state change callback.
@@ -819,6 +835,8 @@ private fun SourceEditorScreen(
     onEnabledChange: (Boolean) -> Unit,
     downloadEnabled: Boolean,
     onDownloadEnabledChange: (Boolean) -> Unit,
+    readerPrefetchPages: Int,
+    onReaderPrefetchPagesChange: (Int) -> Unit,
     showPasswordOnEdit: Boolean,
     showPasswordOnEditEnabled: Boolean,
     onShowPasswordOnEditChange: (Boolean) -> Unit,
@@ -948,6 +966,8 @@ private fun SourceEditorScreen(
                 onEnabledChange = onEnabledChange,
                 downloadEnabled = downloadEnabled,
                 onDownloadEnabledChange = onDownloadEnabledChange,
+                readerPrefetchPages = readerPrefetchPages,
+                onReaderPrefetchPagesChange = onReaderPrefetchPagesChange,
                 showPasswordOnEdit = showPasswordOnEdit,
                 showPasswordOnEditEnabled = showPasswordOnEditEnabled,
                 onShowPasswordOnEditChange = onShowPasswordOnEditChange,
@@ -990,6 +1010,8 @@ private fun SourceEditorScreen(
  * @param onEnabledChange Enabled-state change callback.
  * @param dragEnabled Whether to allow drag-ordering.
  * @param onEnabledChange Enabled-state change callback.
+ * @param reorderScope Sort Item Field.
+ * @param onEnabledChange Enabled-state change callback.
  * @param onEdit Opens the instance editor.
  * @param dragEnabled Whether to allow drag-ordering.
  * @param onEnabledChange Enabled-state change callback.
@@ -1000,6 +1022,8 @@ private fun SourceBehaviorSettingsGroup(
     onEnabledChange: (Boolean) -> Unit,
     downloadEnabled: Boolean,
     onDownloadEnabledChange: (Boolean) -> Unit,
+    readerPrefetchPages: Int,
+    onReaderPrefetchPagesChange: (Int) -> Unit,
     showPasswordOnEdit: Boolean,
     showPasswordOnEditEnabled: Boolean,
     onShowPasswordOnEditChange: (Boolean) -> Unit,
@@ -1015,6 +1039,20 @@ private fun SourceBehaviorSettingsGroup(
             checked = downloadEnabled,
             enabled = enabled,
             onCheckedChange = onDownloadEnabledChange,
+        )
+        SliderItem(
+            value = readerPrefetchPages,
+            valueRange = 0..ThirdPartySourceConfig.MAX_READER_PREFETCH_PAGES,
+            label = stringResource(MR.strings.xyoye_reader_prefetch_pages),
+            valueString = if (
+                readerPrefetchPages == ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING
+            ) {
+                stringResource(MR.strings.label_default)
+            } else {
+                readerPrefetchPages.toString()
+            },
+            onChange = onReaderPrefetchPagesChange,
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         SourceBehaviorSwitchRow(
             title = stringResource(MR.strings.xyoye_show_password_on_edit),

@@ -148,28 +148,15 @@ class WebtoonAdapter(val viewer: WebtoonViewer) : RecyclerView.Adapter<RecyclerV
      * Cancels remote reads for non-current pages while allowing persisted-page decoding to continue.
      *
      * @param page The currently selected page.
-     * @return True when the current page has been read completely.
      */
-    fun prioritizeRemotePageLoad(page: ReaderPage): Boolean {
-        var currentPageReady = false
+    fun prioritizeRemotePageLoad(page: ReaderPage) {
         pageHolders.toList().forEach { holder ->
             if (holder.page == page) {
-                currentPageReady = holder.prioritizeRemotePageLoad()
+                holder.prioritizeRemotePageLoad()
             } else {
                 holder.cancelRemotePageLoad()
             }
         }
-        return currentPageReady
-    }
-
-    /**
-     * Starts background prefetch for the next page in reading direction after the current remote page is read.
-     *
-     * @param page The currently selected page.
-     */
-    fun preloadNextRemotePage(page: ReaderPage) {
-        val nextPage = items.getOrNull(items.indexOf(page) + 1) as? ReaderPage ?: return
-        pageHolders.firstOrNull { it.page == nextPage }?.preloadRemotePage()
     }
 
     /**

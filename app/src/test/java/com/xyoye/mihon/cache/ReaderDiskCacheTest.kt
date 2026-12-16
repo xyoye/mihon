@@ -177,6 +177,46 @@ class ReaderDiskCacheTest {
         assertEquals(0, cache.stats().entryCount)
     }
 
+    /** Only new text is counted for total capacity when validating the replacement of the same cache key. */
+    @Test
+    fun updatesTotalSizeWhenReplacingCacheEntry() = runTest {
+        val cache = createCache(this)
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2)) }
+
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(3, 4, 5, 6)) }
+
+        assertEquals(4L, cache.stats().totalBytes)
+        assertEquals(1, cache.stats().entryCount)
+    }
+
+    /** Authentication of deferred lease entries is immediately deducted from the valid capacity and will not be repeated after closure. */
+    @Test
+    fun decrementsTotalSizeOnlyOnceForDeferredDeletion() = runTest {
+        val cache = createCache(this)
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2, 3)) }
+        val opened = cache.open(ReaderCacheNamespace.PAGE, "page")
+
+        cache.remove(ReaderCacheNamespace.PAGE, "page")
+        assertEquals(0L, cache.stats().totalBytes)
+        opened?.close()
+
+        assertEquals(0L, cache.stats().totalBytes)
+        assertEquals(0, cache.stats().entryCount)
+    }
+
+    /** Validating the body file will remove the invalid index when it is externally cleaned. */
+    @Test
+    fun removesMissingFileSizeDuringStatistics() = runTest {
+        val cache = createCache(this)
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2, 3)) }
+        temporaryDirectory.walkTopDown()
+            .filter { file -> file.isFile }
+            .forEach(File::delete)
+
+        assertEquals(0L, cache.stats().totalBytes)
+        assertEquals(0, cache.stats().entryCount)
+    }
+
     /** Creates cache instances using memory preferences and test directories. */
     private fun createCache(scope: TestScope): ReaderDiskCache {
         val context = mockk<Context> {

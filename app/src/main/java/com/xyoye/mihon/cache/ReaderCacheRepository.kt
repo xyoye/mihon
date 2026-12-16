@@ -554,6 +554,36 @@ class ReaderCacheRepository(
         )
     }
 
+    /**
+     * Check whether the third-party page already exists in the unified page cache.
+     *
+     * @param cacheKey Page stable cache key.
+     * @return Returns true when the page exists and has not expired.
+     */
+    fun hasThirdPartyPage(cacheKey: String): Boolean {
+        return diskCache.contains(ReaderCacheNamespace.PAGE, cacheKey)
+    }
+
+    /**
+     * Only open third-party pages that have been fully submitted, and do not create remote sources when the cache is missing.
+     *
+     * @param cacheKey Page stable cache key.
+     * @return Cache input stream; returns null if the page does not exist or has expired.
+     */
+    fun openThirdPartyPage(cacheKey: String): InputStream? {
+        return diskCache.open(ReaderCacheNamespace.PAGE, cacheKey)
+    }
+
+    /**
+     * Determine whether the page size is suitable for background preloading into the unified cache.
+     *
+     * @param expectedLength Expected number of bytes for the page; null if unknown.
+     * @return Returns true when the page allows writing to the unified cache.
+     */
+    fun canCacheThirdPartyPage(expectedLength: Long?): Boolean {
+        return diskCache.canStore(expectedLength)
+    }
+
     /** Save a content version and register it in the logical chapter index. */
     private fun saveManifest(
         mangaTitle: String,

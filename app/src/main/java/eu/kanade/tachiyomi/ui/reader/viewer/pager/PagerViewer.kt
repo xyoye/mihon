@@ -258,37 +258,15 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      * @param page The currently selected page.
      */
     private fun prioritizeRemotePageLoad(page: ReaderPage) {
-        var currentPageReady = false
         pager.children
             .filterIsInstance<PagerPageHolder>()
             .forEach { holder ->
                 if (holder.page == page) {
-                    currentPageReady = holder.prioritizeRemotePageLoad()
+                    holder.prioritizeRemotePageLoad()
                 } else {
                     holder.cancelRemotePageLoad()
                 }
             }
-        if (currentPageReady) {
-            onRemotePageDataLoaded(page)
-        }
-    }
-
-    /**
-     * Restores background prefetch for adjacent pages after the current remote page is read completely.
-     *
-     * @param page The currently selected page.
-     */
-    fun onRemotePageDataLoaded(page: ReaderPage) {
-        if (currentPage != page) return
-        val currentPosition = adapter.items.indexOf(page)
-        if (currentPosition < 0) return
-        pager.children
-            .filterIsInstance<PagerPageHolder>()
-            .filter { holder ->
-                val position = adapter.items.indexOf(holder.page)
-                position >= 0 && kotlin.math.abs(position - currentPosition) == 1
-            }
-            .forEach(PagerPageHolder::preloadRemotePage)
     }
 
     /**

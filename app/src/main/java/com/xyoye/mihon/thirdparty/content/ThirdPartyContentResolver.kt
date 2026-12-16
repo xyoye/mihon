@@ -210,6 +210,9 @@ class ThirdPartyContentResolver(
             is WebDavException.NotFound -> SourceFailureReason.NOT_FOUND
             is WebDavException.Timeout -> SourceFailureReason.TIMEOUT
             is WebDavException.Protocol -> SourceFailureReason.PROTOCOL_UNSUPPORTED
+            is WebDavException.RangeUnsupported -> SourceFailureReason.PROTOCOL_UNSUPPORTED
+            is WebDavException.ResourceChanged -> SourceFailureReason.PROTOCOL_UNSUPPORTED
+            is WebDavException.InvalidRangeResponse -> SourceFailureReason.PROTOCOL_UNSUPPORTED
             is WebDavException.Server -> SourceFailureReason.SERVER_ERROR
             is WebDavException.Network -> SourceFailureReason.NETWORK_ERROR
         }

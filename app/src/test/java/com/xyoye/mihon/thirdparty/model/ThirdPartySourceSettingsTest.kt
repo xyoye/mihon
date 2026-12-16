@@ -21,6 +21,15 @@ class ThirdPartySourceSettingsTest {
         config(id = "a", timeout = 10).showPasswordOnEdit shouldBe false
     }
 
+    /** Apply the default two-page pre-drop window when no pre-pages are set. */
+    @Test
+    fun defaultPrefetchSettingResolvesToTwoPages() {
+        val config = config(id = "a", timeout = 10)
+
+        config.readerPrefetchPages shouldBe ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING
+        config.effectiveReaderPrefetchPages shouldBe 2
+    }
+
     @Test
     fun normalizedSettingsFillSourcesAndRemoveDuplicateInstances() {
         val settings = ThirdPartySourceSettings(
@@ -42,6 +51,22 @@ class ThirdPartySourceSettingsTest {
         settings.instances.map { it.id } shouldBe listOf("a", "b")
         settings.instances[0].timeoutSeconds shouldBe ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS
         settings.instances[1].timeoutSeconds shouldBe ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS
+    }
+
+    /** The custom configuration should limit the number of pre-pages to slider support. */
+    @Test
+    fun normalizedSettingsClampPrefetchPageCount() {
+        val settings = ThirdPartySourceSettings(
+            instances = listOf(
+                config(id = "a", timeout = 10).copy(readerPrefetchPages = -1),
+                config(id = "b", timeout = 10).copy(readerPrefetchPages = 11),
+            ),
+        ).normalized()
+
+        settings.instances[0].readerPrefetchPages shouldBe ThirdPartySourceConfig.MIN_READER_PREFETCH_PAGES
+        settings.instances[0].effectiveReaderPrefetchPages shouldBe 2
+        settings.instances[1].readerPrefetchPages shouldBe ThirdPartySourceConfig.MAX_READER_PREFETCH_PAGES
+        settings.instances[1].effectiveReaderPrefetchPages shouldBe 10
     }
 
     private fun config(id: String, timeout: Int) = ThirdPartySourceConfig(

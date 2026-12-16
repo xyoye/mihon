@@ -38,6 +38,7 @@ object WebDavXmlParser {
                     isDirectory = response.getElementsByTagNameNS("*", "collection").length > 0,
                     contentLength = response.textOf("getcontentlength").toLongOrNull(),
                     etag = response.textOf("getetag").ifEmpty { null },
+                    lastModified = response.textOf("getlastmodified").ifEmpty { null },
                 ).toResource()?.let(::add)
             }
         }
@@ -59,6 +60,7 @@ object WebDavXmlParser {
         var isDirectory: Boolean = false,
         var contentLength: Long? = null,
         var etag: String? = null,
+        var lastModified: String? = null,
     ) {
         /**
          * Converts to read-only resource models.
@@ -73,6 +75,7 @@ object WebDavXmlParser {
                 isDirectory = isDirectory,
                 contentLength = contentLength,
                 etag = etag,
+                lastModified = lastModified,
             )
         }
     }

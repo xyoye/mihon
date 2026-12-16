@@ -20,10 +20,12 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
@@ -128,7 +130,11 @@ class WebDavClient(
             .build()
         return execute(config, request) { response ->
             requireSuccessful(response, setOf(207))
-            WebDavXmlParser.parseResources(response.body.string())
+            val resources = WebDavXmlParser.parseResources(readResponseBodyLimited(response, MAX_PROPFIND_BYTES))
+            if (resources.size > MAX_PROPFIND_RESOURCES) {
+                throw WebDavException.Protocol("WebDAV PROPFIND returned too many resources")
+            }
+            resources
         }
     }
 
@@ -137,24 +143,24 @@ class WebDavClient(
      *
      * @param config Instance configuration.
      * @param pathSegments Path segments relative to the configured root.
-     * @param response HTTP response.
-     * @param onResult Final stream-state callback.
+     * @param expectation Range and resource-version constraints.
      * @return Response bytes.
      */
     suspend fun readRange(
         config: ThirdPartySourceConfig,
         pathSegments: List<String>,
-        startInclusive: Long,
-        endInclusive: Long,
+        expectation: WebDavRangeExpectation,
     ): ByteArray {
-        require(startInclusive >= 0 && endInclusive >= startInclusive)
-        val request = request(config, pathSegments)
-            .header("Range", "bytes=$startInclusive-$endInclusive")
-            .get()
-            .build()
+        val request = WebDavRangeSupport.applyRequestHeaders(request(config, pathSegments), expectation).get().build()
         return executeCancellable(config, request) { response ->
-            if (response.code != 206) throw WebDavException.Protocol("WebDAV server does not support byte ranges")
-            response.body.bytes()
+            val expectedLength = WebDavRangeSupport.validateResponse(response, expectation)
+            response.body.bytes().also { bytes ->
+                if (bytes.size.toLong() != expectedLength) {
+                    throw WebDavException.InvalidRangeResponse(
+                        "Unexpected WebDAV range length: ${bytes.size} != $expectedLength",
+                    )
+                }
+            }
         }
     }
 
@@ -165,31 +171,22 @@ class WebDavClient(
      *
      * @param config Instance configuration.
      * @param pathSegments Path segments relative to the configured root.
-     * @param response HTTP response.
-     * @param onResult Final stream-state callback.
+     * @param expectation Range and resource-version constraints.
      * @param onResult Final stream-state callback.
      * @return Response-body stream cancellable by close or thread interruption.
      */
     internal fun openRangeStream(
         config: ThirdPartySourceConfig,
         pathSegments: List<String>,
-        startInclusive: Long,
-        endInclusive: Long,
+        expectation: WebDavRangeExpectation,
         onResult: (WebDavRangeStreamResult) -> Unit,
     ): InputStream {
-        require(startInclusive >= 0 && endInclusive >= startInclusive)
-        val request = request(config, pathSegments)
-            .header("Range", "bytes=$startInclusive-$endInclusive")
-            .get()
-            .build()
+        val request = WebDavRangeSupport.applyRequestHeaders(request(config, pathSegments), expectation).get().build()
+        val expectedLength = Math.addExact(expectation.endInclusive - expectation.startInclusive, 1L)
         return WebDavRangeInputStream(
             call = newStreamingCall(config, request),
-            expectedLength = endInclusive - startInclusive + 1,
-            validateResponse = { response ->
-                if (response.code != 206) {
-                    throw WebDavException.Protocol("WebDAV server does not support byte ranges")
-                }
-            },
+            expectedLength = expectedLength,
+            validateResponse = { response -> WebDavRangeSupport.validateResponse(response, expectation) },
             mapError = ::mapException,
             onResult = onResult,
         )
@@ -488,12 +485,44 @@ class WebDavClient(
         }
     }
 
+    /**
+     * Reads a response body within a fixed limit so a malformed server cannot exhaust memory with a large PROPFIND response.
+     *
+     * @param response HTTP response.
+     * @param maxBytes Maximum bytes allowed to read.
+     * @return UTF-8 decoded response body.
+     */
+    private fun readResponseBodyLimited(response: Response, maxBytes: Int): String {
+        val declaredLength = response.body.contentLength()
+        if (declaredLength > maxBytes) {
+            throw WebDavException.Protocol("WebDAV response exceeds the allowed size")
+        }
+        val output = ByteArrayOutputStream(minOf(maxBytes, declaredLength.coerceAtLeast(0L).toInt()))
+        response.body.byteStream().use { input ->
+            val buffer = ByteArray(RESPONSE_BUFFER_SIZE)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) {
+                    throw WebDavException.Protocol("WebDAV response exceeds the allowed size")
+                }
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toString(StandardCharsets.UTF_8.name())
+    }
+
     companion object {
         private val XML_MEDIA_TYPE = "application/xml; charset=utf-8".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
         private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
+        private const val RESPONSE_BUFFER_SIZE = 16 * 1024
+        private const val MAX_PROPFIND_BYTES = 16 * 1024 * 1024
+        private const val MAX_PROPFIND_RESOURCES = 10_000
         private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8" ?>
-            <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getetag/></d:prop></d:propfind>
+            <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getetag/><d:getlastmodified/></d:prop></d:propfind>
         """
 
         /**

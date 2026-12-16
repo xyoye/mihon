@@ -16,17 +16,21 @@ import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
 import com.xyoye.mihon.thirdparty.webdav.WebDavClient
 import com.xyoye.mihon.thirdparty.webdav.WebDavRangeStreamOutcome
 import com.xyoye.mihon.thirdparty.webdav.WebDavRangeStreamResult
+import com.xyoye.mihon.thirdparty.webdav.WebDavRangeSupport
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
@@ -94,6 +98,21 @@ object RemotePageLoaderFactory {
 /** Page-loader protocol for source fallback, foreground reads, and chapter-level preloading. */
 interface ThirdPartyPageLoader {
     val thirdPartySourceId: String
+
+    /** Whether current source order allows the display layer to read persisted cache pages directly. */
+    val cachedPageIndexes: StateFlow<Set<Int>>
+
+    /** Updates current page selection so the loader can adjust preload direction and priority. */
+    fun onPageSelected(page: ReaderPage)
+
+    /** Cancels preloading when this chapter leaves the foreground to avoid competing with the next chapter. */
+    fun onChapterDeselected()
+
+    /** Reads a complete page while sharing its underlying request with any preload for that page. */
+    suspend fun readPage(page: ReaderPage): Buffer
+
+    /** Reads only a committed unified-cache page, returning null on a cache miss. */
+    suspend fun readCachedPage(page: ReaderPage): Buffer?
 }
 
 /**
@@ -106,19 +125,17 @@ interface ThirdPartyPageLoader {
  */
 internal suspend fun readThirdPartyPageStream(streamFn: () -> InputStream): Buffer {
     return withContext(Dispatchers.IO) {
-        coroutineScope {
-            val stream = streamFn()
-            val closeOnCancellation = launch {
-                try {
-                    awaitCancellation()
-                } finally {
-                    runCatching(stream::close)
-                }
+        val stream = streamFn()
+        suspendCancellableCoroutine { continuation ->
+            // Cancellation closes the response directly without waiting for the blocking read to resume.
+            continuation.invokeOnCancellation {
+                runCatching(stream::close)
             }
             try {
-                stream.use { Buffer().readFrom(it) }
-            } finally {
-                closeOnCancellation.cancelAndJoin()
+                val result = stream.use { Buffer().readFrom(it) }
+                continuation.tryResume(result)?.let(continuation::completeResume)
+            } catch (error: Throwable) {
+                continuation.tryResumeWithException(error)?.let(continuation::completeResume)
             }
         }
     }
@@ -139,11 +156,15 @@ private class RemoteArchivePageLoader(
     private val preferReaderCache: Boolean,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
+    override val cachedPageIndexes get() = pageLoadSession.cachedPageIndexes
     override var isLocal = false
 
     private val context = context.applicationContext
     private val rangeCache: RemoteRangeBlockCache
-    private val rangeReadLock = Any()
+    private val rangeReader: RemoteRangeReadBridge
+
+    // Thread-local page jobs propagate cancellation through synchronous ZIP callbacks without changing upstream archive APIs.
+    private val rangeReadJob = ThreadLocal<Job>()
     private val zipReader: RemoteZipArchiveReader
     private val streamOpenCount = AtomicInteger()
     private val entryStreamCompletedCount = AtomicInteger()
@@ -158,30 +179,43 @@ private class RemoteArchivePageLoader(
     // Use one total budget until initial open succeeds, then restore per-request instance timeouts for normal reading.
     private val timeoutPolicy = RemoteReadTimeoutPolicy(chapter.source.timeoutSeconds)
 
+    // Foreground reads and background preloads share one chapter session to deduplicate page requests.
+    private val pageLoadSession = RemotePageLoadSession(
+        readerCache = readerCache,
+        prefetchPageCount = chapter.source.effectiveReaderPrefetchPages,
+    )
+
     init {
         val size = chapter.resource.contentLength ?: throw IOException("Missing WebDAV content length")
         rangeCache = RemoteRangeBlockCache(size) { start, end ->
             val requestConfig = chapter.source.copy(
                 timeoutSeconds = timeoutPolicy.requestTimeoutSeconds(),
             )
-            client.readRange(requestConfig, chapter.pathSegments, start, end)
+            client.readRange(
+                requestConfig,
+                chapter.pathSegments,
+                WebDavRangeSupport.expectation(chapter.resource, start, end),
+            )
         }
+        rangeReader = RemoteRangeReadBridge(rangeCache::read)
         zipReader = RemoteZipArchiveReader(size) { offset, requestedSize ->
             readRangeBlocking(offset, requestedSize)
         }
     }
 
     override suspend fun getPages(): List<ReaderPage> {
+        val pageJob = currentCoroutineContext().job
         val pages = try {
-            val entries = zipReader.readEntries()
+            val entries = withRangeReadJob(pageJob, zipReader::readEntries)
                 .asSequence()
-                .filter { it.isFile && ImageUtil.isImage(it.name) { openZipEntry(it) } }
+                .filter { it.isFile && ImageUtil.isImage(it.name) { openZipEntry(it, pageJob) } }
                 .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
                 .toList()
             saveManifest(entries.mapIndexed(::cachedPage))
+            pageLoadSession.setRequests(entries.map(::pageRequest))
             entries.mapIndexed { index, entry ->
                 ReaderPage(index).apply {
-                    stream = { openZipEntry(entry) }
+                    stream = { openZipEntry(entry, null) }
                     status = Page.State.Ready
                 }
             }
@@ -201,6 +235,7 @@ private class RemoteArchivePageLoader(
                 .sortedWith { first, second -> first.name.compareToCaseInsensitiveNaturalOrder(second.name) }
                 .toList()
             saveManifest(imageEntries.mapIndexed { index, entry -> cachedPage(index, entry.name) })
+            pageLoadSession.setRequests(imageEntries.map { entry -> fallbackPageRequest(entry.name) })
             imageEntries.mapIndexed { index, entry ->
                 ReaderPage(index).apply {
                     stream = { openTrackedFallbackEntry(entry.name) }
@@ -212,6 +247,7 @@ private class RemoteArchivePageLoader(
 
     override fun recycle() {
         super.recycle()
+        pageLoadSession.recycle()
         fallbackReader?.close()
         fallbackCallbackThread?.quitSafely()
         logcat {
@@ -223,14 +259,51 @@ private class RemoteArchivePageLoader(
         }
     }
 
+    /** Passes reader page selection to the chapter-level preload session. */
+    override fun onPageSelected(page: ReaderPage) {
+        pageLoadSession.selectPage(page)
+    }
+
+    /** Stops incomplete background preloads after a chapter switch. */
+    override fun onChapterDeselected() {
+        pageLoadSession.cancelPrefetch()
+    }
+
+    /** Reads through chapter coordination and deduplicates tasks by cache key. */
+    override suspend fun readPage(page: ReaderPage): Buffer {
+        return pageLoadSession.readPage(page)
+    }
+
+    /** Exposes only persisted pages for off-screen decoding. */
+    override suspend fun readCachedPage(page: ReaderPage): Buffer? {
+        return pageLoadSession.readCachedPage(page)
+    }
+
     /** Opens a ZIP entry by central-directory offset and falls back to libarchive for unsupported compression. */
-    private fun openZipEntry(entry: RemoteZipEntry): InputStream {
+    private fun openZipEntry(entry: RemoteZipEntry, pageJob: Job?): InputStream {
         val stream = readerCache.openOrCacheThirdPartyPage(
             cacheKey = pageCacheKey(entry.name),
             expectedLength = entry.uncompressedSize,
             readCacheFirst = preferReaderCache,
-        ) {
-            try {
+            source = { openZipEntrySource(entry, pageJob) },
+        )
+        return stream
+    }
+
+    /** Creates a shared remote request for a directly readable ZIP entry. */
+    private fun pageRequest(entry: RemoteZipEntry): RemotePageRequest {
+        return RemotePageRequest(
+            cacheKey = pageCacheKey(entry.name),
+            expectedLength = entry.uncompressedSize,
+            readCacheFirst = preferReaderCache,
+            source = { pageJob -> openZipEntrySource(entry, pageJob) },
+        )
+    }
+
+    /** Opens the original direct-entry stream without repeating disk-cache lookup at this layer. */
+    private fun openZipEntrySource(entry: RemoteZipEntry, pageJob: Job?): InputStream {
+        val stream = try {
+            withRangeReadJob(pageJob) {
                 zipReader.openInputStream(entry) { offset, length ->
                     require(length > 0L) { "ZIP entry compressed data must not be empty" }
                     val requestConfig = chapter.source.copy(
@@ -239,15 +312,18 @@ private class RemoteArchivePageLoader(
                     client.openRangeStream(
                         config = requestConfig,
                         pathSegments = chapter.pathSegments,
-                        startInclusive = offset,
-                        endInclusive = Math.addExact(offset, length - 1L),
+                        expectation = WebDavRangeSupport.expectation(
+                            chapter.resource,
+                            offset,
+                            Math.addExact(offset, length - 1L),
+                        ),
                         onResult = ::recordEntryStreamResult,
                     )
                 }
-            } catch (error: UnsupportedZipCompressionException) {
-            // Unsupported algorithms still use libarchive while the outer coordinator retains caching and deduplication.
-                openFallbackEntry(entry.name)
             }
+        } catch (error: UnsupportedZipCompressionException) {
+            // Unsupported algorithms still use libarchive while the outer coordinator retains caching and deduplication.
+            openFallbackEntry(entry.name)
         }
         streamOpenCount.incrementAndGet()
         return stream
@@ -287,6 +363,16 @@ private class RemoteArchivePageLoader(
         ).also { streamOpenCount.incrementAndGet() }
     }
 
+    /** Creates a shared remote request for a libarchive-compatible entry. */
+    private fun fallbackPageRequest(name: String): RemotePageRequest {
+        return RemotePageRequest(
+            cacheKey = pageCacheKey(name),
+            expectedLength = null,
+            readCacheFirst = preferReaderCache,
+            source = { openFallbackEntry(name).also { streamOpenCount.incrementAndGet() } },
+        )
+    }
+
     /** Saves remote archive page order so a complete cached source can open offline. */
     private fun saveManifest(pages: List<ReaderCachedPage>) {
         readerCache.saveThirdPartyManifest(
@@ -317,7 +403,9 @@ private class RemoteArchivePageLoader(
         return readerCache.thirdPartyPageKey(
             sourceId = chapter.source.id,
             pathSegments = chapter.pathSegments,
-            version = chapter.resource.etag ?: "length:${chapter.resource.contentLength}",
+            version = chapter.resource.etag
+                ?: chapter.resource.lastModified
+                ?: "length:${chapter.resource.contentLength}",
             pageName = name,
         )
     }
@@ -358,8 +446,28 @@ private class RemoteArchivePageLoader(
 
     /** Serializes session-cache access so concurrent page reads cannot corrupt LRU state. */
     private fun readRangeBlocking(offset: Long, requestedSize: Int): ByteArray {
-        return synchronized(rangeReadLock) {
-            runBlocking { rangeCache.read(offset, requestedSize) }
+        return rangeReader.readBlocking(offset, requestedSize, rangeReadJob.get())
+    }
+
+    /**
+     * Propagates the page job through synchronous ZIP reads so range-lock and network waits cancel with the page.
+     *
+     * @param pageJob Current shared page job, or null for legacy archive flows.
+     * @param block Serialized ZIP-reader operation.
+     * @return ZIP-read result.
+     */
+    private fun <T> withRangeReadJob(pageJob: Job?, block: () -> T): T {
+        if (pageJob == null) return block()
+        val previous = rangeReadJob.get()
+        rangeReadJob.set(pageJob)
+        return try {
+            block()
+        } finally {
+            if (previous == null) {
+                rangeReadJob.remove()
+            } else {
+                rangeReadJob.set(previous)
+            }
         }
     }
 }
@@ -502,6 +610,34 @@ internal class RemoteRangeBlockCache(
 }
 
 /**
+ * author: xyoye1997@outlook.com
+ * time  : 2026/12/16
+ * desc  : Bridges synchronous ZIP callbacks to cancellable serialized range-cache reads.
+ */
+internal class RemoteRangeReadBridge(
+    private val read: suspend (offset: Long, requestedSize: Int) -> ByteArray,
+) {
+    // Range-cache LRU state depends on access order and must be serialized within a chapter.
+    private val mutex = Mutex()
+
+    /**
+     * Reads a range while allowing the owning page job to cancel lock and network waits.
+     *
+     * @param offset Start offset.
+     * @param requestedSize Requested length.
+     * @param parentJob Current page job, or null on the legacy archive path.
+     * @return The bytes actually read.
+     */
+    fun readBlocking(offset: Long, requestedSize: Int, parentJob: Job?): ByteArray {
+        return runBlocking(parentJob ?: kotlin.coroutines.EmptyCoroutineContext) {
+            mutex.withLock {
+                read(offset, requestedSize)
+            }
+        }
+    }
+}
+
+/**
  * @author xyoye1997@outlook.com
  * @time 2026/12/07
  * @desc Reads a WebDAV image folder in natural order.
@@ -515,7 +651,14 @@ private class RemoteDirectoryPageLoader(
     private val preferReaderCache: Boolean,
 ) : PageLoader(), ThirdPartyPageLoader {
     override val thirdPartySourceId = chapter.source.id
+    override val cachedPageIndexes get() = pageLoadSession.cachedPageIndexes
     override var isLocal = false
+
+    // Image directories and CBZ archives share the same direction-aware page coordinator.
+    private val pageLoadSession = RemotePageLoadSession(
+        readerCache = readerCache,
+        prefetchPageCount = chapter.source.effectiveReaderPrefetchPages,
+    )
 
     override suspend fun getPages(): List<ReaderPage> {
         val remoteChapter = chapter
@@ -536,6 +679,7 @@ private class RemoteDirectoryPageLoader(
             cachedPages,
             chapter.source.name,
         )
+        pageLoadSession.setRequests(resources.map(::pageRequest))
         return resources.mapIndexed { index, resource ->
             ReaderPage(index).apply {
                 stream = {
@@ -559,12 +703,58 @@ private class RemoteDirectoryPageLoader(
         }
     }
 
+    /** Passes reader page selection to the chapter-level preload session. */
+    override fun onPageSelected(page: ReaderPage) {
+        pageLoadSession.selectPage(page)
+    }
+
+    /** Stops incomplete background preloads after a chapter switch. */
+    override fun onChapterDeselected() {
+        pageLoadSession.cancelPrefetch()
+    }
+
+    /** Reads through chapter coordination and merges concurrent tasks with the same cache key. */
+    override suspend fun readPage(page: ReaderPage): Buffer {
+        return pageLoadSession.readPage(page)
+    }
+
+    /** Exposes only persisted pages for off-screen decoding. */
+    override suspend fun readCachedPage(page: ReaderPage): Buffer? {
+        return pageLoadSession.readCachedPage(page)
+    }
+
+    /** Cancels active page reads and preloads when the chapter loader is destroyed. */
+    override fun recycle() {
+        super.recycle()
+        pageLoadSession.recycle()
+    }
+
+    /** Creates a shared remote request for an image-directory entry. */
+    private fun pageRequest(resource: com.xyoye.mihon.thirdparty.webdav.WebDavResource): RemotePageRequest {
+        val remoteChapter = chapter
+        return RemotePageRequest(
+            cacheKey = pageCacheKey(resource),
+            expectedLength = resource.contentLength,
+            readCacheFirst = preferReaderCache,
+            source = { pageJob ->
+                ByteArrayInputStream(
+                    runBlocking(pageJob) {
+                        client.readAll(
+                            remoteChapter.source,
+                            remoteChapter.pathSegments + resource.displayName,
+                        )
+                    },
+                )
+            },
+        )
+    }
+
     /** Creates a third-party page cache key based on the image file version. */
     private fun pageCacheKey(resource: com.xyoye.mihon.thirdparty.webdav.WebDavResource): String {
         return readerCache.thirdPartyPageKey(
             sourceId = chapter.source.id,
             pathSegments = chapter.pathSegments,
-            version = resource.etag ?: "length:${resource.contentLength}",
+            version = resource.etag ?: resource.lastModified ?: "length:${resource.contentLength}",
             pageName = resource.displayName,
         )
     }

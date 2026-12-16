@@ -46,7 +46,9 @@ internal class WebDavRangeInputStream(
                             copyResponse(it.body.byteStream())
                             val actualLength = transferredBytes.get()
                             if (actualLength != expectedLength) {
-                                throw IOException("Unexpected WebDAV range length: $actualLength != $expectedLength")
+                                throw WebDavException.InvalidRangeResponse(
+                                    "Unexpected WebDAV range length: $actualLength != $expectedLength",
+                                )
                             }
                             finish(WebDavRangeStreamOutcome.COMPLETED)
                         } catch (error: Throwable) {
@@ -126,6 +128,12 @@ internal class WebDavRangeInputStream(
             while (true) {
                 val count = it.read(buffer)
                 if (count < 0) return
+                val nextTotal = transferredBytes.get() + count
+                if (nextTotal > expectedLength) {
+                    throw WebDavException.InvalidRangeResponse(
+                        "Unexpected WebDAV range length: $nextTotal > $expectedLength",
+                    )
+                }
                 pipeOutput.write(buffer, 0, count)
                 transferredBytes.addAndGet(count.toLong())
             }

@@ -973,6 +973,7 @@
     <string name="xyoye_connection_failed_detail">连接失败：%s</string>
     <string name="xyoye_enabled">启用</string>
     <string name="xyoye_allow_as_download_source">允许作为下载来源</string>
+    <string name="xyoye_reader_prefetch_pages">阅读预取页数（默认 2 页）</string>
     <string name="xyoye_download_from_third_party">从第三方源下载</string>
     <string name="xyoye_download_from_plugin_source">从插件源下载</string>
     <string name="xyoye_download_from_third_party_summary">优先使用已匹配的第三方源，全部失败后回退插件源</string>
