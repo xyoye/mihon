@@ -81,7 +81,7 @@ data class ReaderChapterManifest(
     val pages: List<ReaderCachedPage>,
 ) {
     companion object {
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 1
     }
 }
 

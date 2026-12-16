@@ -671,9 +671,7 @@ class ReaderCacheRepository(
                 sources = sources,
             )
         }.sortedByDescending(ReaderCachedChapterSummary::updatedAtMillis)
-        val identity = index.title.takeIf(String::isNotBlank)
-            ?.let(identityResolver::createMangaIdentity)
-            ?: index.chapters.firstNotNullOfOrNull { chapter -> extractMangaIdentity(chapter.id) }
+        val identity = index.title.takeIf(String::isNotBlank)?.let(identityResolver::createMangaIdentity)
         if (identity == null || chapters.isEmpty()) {
             // Do not display empty items when the manga's identity cannot be restored or all pages have been discarded.
             return null
@@ -920,15 +918,6 @@ class ReaderCacheRepository(
 
     /** Create a content version index key for a single logical chapter. */
     private fun chapterIndexKey(chapterId: String): String = "chapter$KEY_SEPARATOR$chapterId"
-
-    /** Create a manga-level chapter identity index key. */
-    private fun extractMangaIdentity(chapterId: String): String? {
-        return chapterId
-            .takeIf { id -> id.startsWith("m=") }
-            ?.substringAfter("m=")
-            ?.substringBefore(KEY_SEPARATOR)
-            ?.takeIf(String::isNotBlank)
-    }
 
     /** Write the content version manifest. */
     private fun writeManifest(key: String, manifest: ReaderChapterManifest): Boolean {

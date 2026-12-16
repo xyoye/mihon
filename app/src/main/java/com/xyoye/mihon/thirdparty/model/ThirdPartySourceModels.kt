@@ -75,16 +75,8 @@ data class ThirdPartySourceSettings(
      * @return Be directly involved in the customizing configuration of business judgements.
      */
     fun normalized(): ThirdPartySourceSettings {
-        val migratedSourceOrder = if (
-            schemaVersion < CURRENT_SCHEMA_VERSION && sourceOrder == LEGACY_DEFAULT_SOURCE_ORDER
-        ) {
-            // Migrate only untouched legacy default orders and preserve user-customized source priorities.
-            DEFAULT_SOURCE_ORDER
-        } else {
-            sourceOrder
-        }
         val normalizedOrder = buildList {
-            migratedSourceOrder.distinct().forEach(::add)
+            sourceOrder.distinct().forEach(::add)
             ContentSourceKind.entries.filterNot(::contains).forEach(::add)
         }
         val normalizedInstances = instances
@@ -106,20 +98,12 @@ data class ThirdPartySourceSettings(
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
-        const val LEGACY_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 1
 
         val DEFAULT_SOURCE_ORDER = listOf(
             ContentSourceKind.LOCAL,
             ContentSourceKind.CACHE,
             ContentSourceKind.THIRD_PARTY,
-            ContentSourceKind.PLUGIN,
-        )
-
-        private val LEGACY_DEFAULT_SOURCE_ORDER = listOf(
-            ContentSourceKind.LOCAL,
-            ContentSourceKind.THIRD_PARTY,
-            ContentSourceKind.CACHE,
             ContentSourceKind.PLUGIN,
         )
     }

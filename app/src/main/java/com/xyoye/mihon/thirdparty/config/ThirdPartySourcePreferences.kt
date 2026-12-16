@@ -6,7 +6,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -44,24 +43,13 @@ class ThirdPartySourcePreferences(
 /**
  * Decoding and regularizing the durability configuration, retreating to a safe default when parsing failure.
  *
- * Older versions did not always serialize schemaVersion, so configurations without it must use the previous schema.
- *
  * @param json JSON Codec.
  * @param raw Lasting JSON String.
  * @return Configuration after regularization.
  */
 internal fun decodeThirdPartySourceSettings(json: Json, raw: String): ThirdPartySourceSettings {
     return try {
-        val jsonObject = json.parseToJsonElement(raw).jsonObject
-        val decoded = json.decodeFromString<ThirdPartySourceSettings>(raw)
-        val versioned = if ("schemaVersion" in jsonObject) {
-            // An explicit schema version distinguishes a new custom order from the legacy default order.
-            decoded
-        } else {
-            // Legacy defaults were omitted from JSON; interpreting them with the previous schema enables one-time default-order migration.
-            decoded.copy(schemaVersion = ThirdPartySourceSettings.LEGACY_SCHEMA_VERSION)
-        }
-        versioned.normalized()
+        json.decodeFromString<ThirdPartySourceSettings>(raw).normalized()
     } catch (_: SerializationException) {
         ThirdPartySourceSettings()
     } catch (_: IllegalArgumentException) {

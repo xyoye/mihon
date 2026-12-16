@@ -101,6 +101,6 @@ data class ThirdPartyMangaScanCache(
     val entries: List<ThirdPartyMangaScanCacheEntry> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 1
     }
 }

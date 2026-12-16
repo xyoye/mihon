@@ -427,18 +427,19 @@ class ReaderCacheRepositoryTest {
 
     /** Decoding is still normal when verifying that the initial chapter manifest lacks an optional source snapshot. */
     @Test
-    fun legacyChapterManifestSupportsOptionalSourceSnapshot() {
-        val legacy = """
+    fun initialManifestAllowsMissingOptionalSourceSnapshot() {
+        val manifestJson = """
             {
+              "version":1,
               "variantKind":"PLUGIN",
               "sourceKey":"100",
-              "variantKey":"legacy",
+              "variantKey":"first-release",
               "updatedAtMillis":1,
               "pages":[]
             }
         """.trimIndent()
 
-        val manifest = Json.decodeFromString<ReaderChapterManifest>(legacy)
+        val manifest = Json.decodeFromString<ReaderChapterManifest>(manifestJson)
 
         assertNull(manifest.sourceLabel)
         assertNull(manifest.chapterName)

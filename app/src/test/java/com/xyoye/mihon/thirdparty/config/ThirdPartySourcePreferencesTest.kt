@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test
  */
 class ThirdPartySourcePreferencesTest {
 
-    /** Verifies that a legacy default configuration without a stored version migrates to the new cache-first order. */
+    /** Use the first security default value when confirming the absence of an optional field. */
     @Test
-    fun missingVersionMigratesLegacyDefaultOrder() {
-        val raw = """{"sourceOrder":["LOCAL","THIRD_PARTY","CACHE","PLUGIN"]}"""
+    fun usesInitialDefaultsWhenOptionalFieldsAreMissing() {
+        val raw = """{"instances":[]}"""
 
         val settings = decodeThirdPartySourceSettings(JSON, raw)
 
@@ -27,7 +27,7 @@ class ThirdPartySourcePreferencesTest {
 
     /** Verifies that a customized source order is not overwritten. */
     @Test
-    fun explicitNewSchemaPreservesCustomOrder() {
+    fun initialSettingsPreserveCustomSourceOrder() {
         val customOrder = listOf(
             ContentSourceKind.LOCAL,
             ContentSourceKind.THIRD_PARTY,

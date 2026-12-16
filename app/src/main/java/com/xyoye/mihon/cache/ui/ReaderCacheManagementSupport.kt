@@ -69,7 +69,7 @@ internal data class CachedSourceChapterItem(
 )
 
 /**
- * Reads cached manga and backfills legacy cache snapshots from manga records that still exist in the database.
+ * Reads cached manga and fills display metadata from manga records that still exist in the database.
  *
  * @param context Application context.
  * @param repository Unified cache repository.
@@ -93,7 +93,7 @@ internal suspend fun loadCachedManga(
     return repository.listCachedManga().map { summary ->
         val databaseManga = knownMangaByIdentity[summary.identity]
         if (databaseManga != null && summary.originMangaId == null) {
-            // Backfill legacy indexes without manga snapshots once so later database cleanup no longer affects cache management.
+            // Fill the manga snapshot when cache was created outside the reader so later database cleanup does not affect cache management.
             repository.registerMangaSnapshot(databaseManga)
         }
         val mangaTitle = databaseManga?.title ?: summary.title

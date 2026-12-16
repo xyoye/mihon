@@ -36,7 +36,7 @@ class ReaderDiskCache(
     private val root = File(context.cacheDir, ROOT_DIRECTORY)
 
     // The upstream chapter cache will not be reused by the unified cache. Its residual space will be cleared on the first load.
-    private val legacyRoots = LEGACY_DIRECTORIES.map { directory -> File(context.cacheDir, directory) }
+    private val obsoleteRoots = OBSOLETE_DIRECTORIES.map { directory -> File(context.cacheDir, directory) }
 
     // In-process lock to protect entry index, lease count, and cleanup status.
     private val lock = Any()
@@ -361,7 +361,7 @@ class ReaderDiskCache(
     private fun loadLocked() {
         if (loaded) return
         loaded = true
-        legacyRoots.forEach(File::deleteRecursively)
+        obsoleteRoots.forEach(File::deleteRecursively)
         ReaderCacheNamespace.entries.forEach { namespace ->
             val directory = File(root, namespace.directoryName)
             directory.listFiles().orEmpty().forEach { file ->
@@ -617,8 +617,8 @@ class ReaderDiskCache(
     }
 
     companion object {
-        private const val ROOT_DIRECTORY = "xyoye_reader_cache_v2"
-        private val LEGACY_DIRECTORIES = listOf("xyoye_reader_cache", "chapter_disk_cache")
+        private const val ROOT_DIRECTORY = "xyoye_reader_cache"
+        private val OBSOLETE_DIRECTORIES = listOf("chapter_disk_cache")
         private const val TEMP_PREFIX = ".tmp-"
         private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
         private const val TOUCH_INTERVAL_MILLIS = 60L * 60 * 1000
