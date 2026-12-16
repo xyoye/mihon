@@ -36,7 +36,6 @@ import okio.Buffer
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
-import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
@@ -688,13 +687,10 @@ private class RemoteDirectoryPageLoader(
                         expectedLength = resource.contentLength,
                         readCacheFirst = preferReaderCache,
                     ) {
-                        ByteArrayInputStream(
-                            runBlocking {
-                                client.readAll(
-                                    remoteChapter.source,
-                                    remoteChapter.pathSegments + resource.displayName,
-                                )
-                            },
+                        client.openContentStream(
+                            remoteChapter.source,
+                            remoteChapter.pathSegments + resource.displayName,
+                            resource.contentLength,
                         )
                     }
                 }
@@ -736,14 +732,11 @@ private class RemoteDirectoryPageLoader(
             cacheKey = pageCacheKey(resource),
             expectedLength = resource.contentLength,
             readCacheFirst = preferReaderCache,
-            source = { pageJob ->
-                ByteArrayInputStream(
-                    runBlocking(pageJob) {
-                        client.readAll(
-                            remoteChapter.source,
-                            remoteChapter.pathSegments + resource.displayName,
-                        )
-                    },
+            source = {
+                client.openContentStream(
+                    remoteChapter.source,
+                    remoteChapter.pathSegments + resource.displayName,
+                    resource.contentLength,
                 )
             },
         )

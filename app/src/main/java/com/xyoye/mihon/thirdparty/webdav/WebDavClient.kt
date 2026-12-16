@@ -193,6 +193,39 @@ class WebDavClient(
     }
 
     /**
+     * Opens a complete remote file as one continuous HTTP response.
+     *
+     * Closing the stream cancels the underlying call. Active transfer has no fixed total timeout, only connect and idle-read timeouts.
+     *
+     * @param config Instance configuration.
+     * @param pathSegments Path segments relative to the configured root.
+     * @param expectedLength The file length recorded in PROPFIND is null when unknown.
+     * @return Response-body stream cancellable by close or thread interruption.
+     */
+    internal fun openContentStream(
+        config: ThirdPartySourceConfig,
+        pathSegments: List<String>,
+        expectedLength: Long?,
+    ): InputStream {
+        val request = request(config, pathSegments).get().build()
+        return WebDavRangeInputStream(
+            call = newStreamingCall(config, request),
+            expectedLength = expectedLength,
+            validateResponse = { response ->
+                requireSuccessful(response, setOf(200))
+                val declaredLength = response.body.contentLength()
+                if (expectedLength != null && declaredLength >= 0L && declaredLength != expectedLength) {
+                    throw WebDavException.Protocol(
+                        "Unexpected WebDAV content length: $declaredLength != $expectedLength",
+                    )
+                }
+            },
+            mapError = ::mapException,
+            onResult = {},
+        )
+    }
+
+    /**
      * Reads a size-bounded remote resource completely, primarily one image from an image-folder chapter.
      *
      * @param config Instance configuration.

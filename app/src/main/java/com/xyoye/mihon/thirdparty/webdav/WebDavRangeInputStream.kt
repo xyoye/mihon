@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal class WebDavRangeInputStream(
     private val call: Call,
-    private val expectedLength: Long,
+    private val expectedLength: Long?,
     private val validateResponse: (Response) -> Unit,
     private val mapError: (Throwable) -> Throwable,
     private val onResult: (WebDavRangeStreamResult) -> Unit,
@@ -45,7 +45,7 @@ internal class WebDavRangeInputStream(
                             validateResponse(it)
                             copyResponse(it.body.byteStream())
                             val actualLength = transferredBytes.get()
-                            if (actualLength != expectedLength) {
+                            if (expectedLength != null && actualLength != expectedLength) {
                                 throw WebDavException.InvalidRangeResponse(
                                     "Unexpected WebDAV range length: $actualLength != $expectedLength",
                                 )
@@ -87,7 +87,7 @@ internal class WebDavRangeInputStream(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         if (!terminal.get()) {
-            if (transferredBytes.get() == expectedLength) {
+            if (expectedLength != null && transferredBytes.get() == expectedLength) {
                 // When network data are fully entered into the pipeline, even if the producer has not yet had the opportunity to read EOF, it should be recorded as complete.
                 finish(WebDavRangeStreamOutcome.COMPLETED)
             } else {
@@ -129,7 +129,7 @@ internal class WebDavRangeInputStream(
                 val count = it.read(buffer)
                 if (count < 0) return
                 val nextTotal = transferredBytes.get() + count
-                if (nextTotal > expectedLength) {
+                if (expectedLength != null && nextTotal > expectedLength) {
                     throw WebDavException.InvalidRangeResponse(
                         "Unexpected WebDAV range length: $nextTotal > $expectedLength",
                     )

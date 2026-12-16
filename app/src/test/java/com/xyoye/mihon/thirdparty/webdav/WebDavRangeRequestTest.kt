@@ -51,6 +51,35 @@ class WebDavRangeRequestTest {
         request.getHeader("If-Range") shouldBe "\"version-1\""
     }
 
+    /** The full resource stream should return directly to the body of the text without adding the Range request header. */
+    @Test
+    fun readsFullContentWithoutRangeHeader() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("image-content"))
+
+        val content = createClient().openContentStream(
+            config(),
+            listOf("chapter", "001.webp"),
+            expectedLength = 13L,
+        ).use { it.readBytes().decodeToString() }
+
+        content shouldBe "image-content"
+        server.takeRequest().getHeader("Range") shouldBe null
+    }
+
+    /** The PPROPFIND length should not be read when it is inconsistent with the full response statement. */
+    @Test
+    fun rejectsFullContentStreamWhenLengthChanges() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("changed"))
+
+        shouldThrow<WebDavException.Protocol> {
+            createClient().openContentStream(
+                config(),
+                listOf("chapter", "001.webp"),
+                expectedLength = 13L,
+            ).use { it.readBytes() }
+        }
+    }
+
     /** The same length but the response from the starting error cannot enter the archive parsing. */
     @Test
     fun identifiesResourceChangeWhenRangeIsMisaligned() = runTest {
