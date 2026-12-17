@@ -25,6 +25,7 @@ import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.cache.ui.ReaderCacheManagementScreen
 import com.xyoye.mihon.thirdparty.ui.ThirdPartySourceSettingsScreen
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
@@ -39,6 +40,7 @@ import mihon.icons.materialsymbols.rounded.Code
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Explore
+import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Palette
 import mihon.icons.materialsymbols.rounded.Search
@@ -219,6 +221,12 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_backup_summary,
             icon = MaterialSymbols.Rounded.Storage,
             screen = SettingsDataScreen,
+        ),
+        Item(
+            titleRes = MR.strings.xyoye_reader_cache_management,
+            subtitleRes = MR.strings.xyoye_reader_cache_management_summary,
+            icon = MaterialSymbols.Rounded.Folder,
+            screen = ReaderCacheManagementScreen,
         ),
         Item(
             titleRes = MR.strings.pref_category_security,

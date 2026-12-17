@@ -213,6 +213,7 @@ fun BaseSliderItem(
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
     pillColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -253,6 +254,7 @@ fun BaseSliderItem(
             },
             valueRange = valueRange,
             steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
         )
     }
 }

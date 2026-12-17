@@ -4,6 +4,7 @@ import android.content.Context
 import com.xyoye.mihon.content.ChapterIdentityResolver
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SManga
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.TestScope
@@ -392,6 +393,96 @@ class ReaderCacheRepositoryTest {
         assertNotNull(fixture.repository.getReadableManifest(MANGA_TITLE, nextChapter))
     }
 
+    /**
+     * Keeps the unselected source, the different type source with the identifier, and its shared page when checking multiple sources at a time.
+     */
+    @Test
+    fun deletesMultipleSourcesAndRetainsSharedPages() = runTest {
+        val fixture = createFixture(this)
+        val page = Page(0, "0", "https://example/multi/0")
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, listOf(page))
+        fixture.repository.putPluginPage(SOURCE_ID, page.imageUrl!!, ByteArrayInputStream(byteArrayOf(1, 2)))
+        val sharedKey = "multi-source-shared-page"
+        fixture.repository.openOrCacheThirdPartyPage(sharedKey, 3L) {
+            ByteArrayInputStream(byteArrayOf(3, 4, 5))
+        }.use { it.readBytes() }
+        val sharedPage = ReaderCachedPage(0, "001.webp", cacheKey = sharedKey)
+        listOf(SOURCE_ID.toString(), "dav-c").forEach { sourceKey ->
+            fixture.repository.saveThirdPartyManifest(MANGA_TITLE, fixture.chapter, sourceKey, listOf(sharedPage))
+        }
+        fixture.repository.putMangaCover(MANGA_TITLE, ByteArrayInputStream(byteArrayOf(7, 8, 9)))
+        val before = fixture.repository.stats().totalBytes
+
+        val result = fixture.repository.clearCachedSources(
+            MANGA_TITLE,
+            setOf(
+                ReaderCacheSourceIdentity(ReaderCacheVariantKind.PLUGIN, SOURCE_ID.toString()),
+                ReaderCacheSourceIdentity(ReaderCacheVariantKind.THIRD_PARTY, "dav-c"),
+            ),
+        )
+
+        val remaining = fixture.repository.listCachedManga().single().chapters.single().sources.single()
+        assertEquals(ReaderCacheVariantKind.THIRD_PARTY, remaining.variantKind)
+        assertEquals(SOURCE_ID.toString(), remaining.sourceKey)
+        assertNotNull(fixture.repository.openCachedPage(sharedPage)?.use { it.readBytes() })
+        assertNotNull(fixture.repository.readMangaCover(MANGA_TITLE))
+        assertEquals(before - fixture.repository.stats().totalBytes, result.bytes)
+
+        // Removing the final source also reclaims the cover, manga index, and unreferenced page data.
+        val beforeLast = fixture.repository.stats().totalBytes
+        val lastResult = fixture.repository.clearCachedSources(
+            MANGA_TITLE,
+            setOf(ReaderCacheSourceIdentity(ReaderCacheVariantKind.THIRD_PARTY, SOURCE_ID.toString())),
+        )
+        assertEquals(emptyList<ReaderCachedMangaSummary>(), fixture.repository.listCachedManga())
+        assertNull(fixture.repository.readMangaCover(MANGA_TITLE))
+        assertNull(fixture.repository.openCachedPage(sharedPage))
+        assertEquals(beforeLast, lastResult.bytes)
+        assertEquals(0L, fixture.repository.stats().totalBytes)
+    }
+
+    /**
+     * Verifies that deleting every source and repeating the deletion does not modify unrelated caches.
+     */
+    @Test
+    fun emptyAndRepeatedSourceDeletionAreNoOps() = runTest {
+        val fixture = createFixture(this)
+        val page = Page(0, "0", "https://example/noop/0")
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, listOf(page))
+        fixture.repository.putPluginPage(SOURCE_ID, page.imageUrl!!, ByteArrayInputStream(byteArrayOf(1)))
+        val before = fixture.repository.stats().totalBytes
+        assertEquals(ReaderCacheClearResult(0, 0L), fixture.repository.clearCachedSources(MANGA_TITLE, emptySet()))
+        assertEquals(before, fixture.repository.stats().totalBytes)
+        val sources = setOf(ReaderCacheSourceIdentity(ReaderCacheVariantKind.PLUGIN, SOURCE_ID.toString()))
+        fixture.repository.clearCachedSources(MANGA_TITLE, sources)
+        assertEquals(ReaderCacheClearResult(0, 0L), fixture.repository.clearCachedSources(MANGA_TITLE, sources))
+    }
+
+    /**
+     * Verifies that deleting the last chapter through multi-select also removes the manga cover.
+     */
+    @Test
+    fun deletingLastSourceChapterAlsoRemovesCover() = runTest {
+        val fixture = createFixture(this)
+        val page = Page(0, "0", "https://example/last-chapter/0")
+        fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, listOf(page))
+        fixture.repository.putPluginPage(SOURCE_ID, page.imageUrl!!, ByteArrayInputStream(byteArrayOf(1)))
+        fixture.repository.putMangaCover(MANGA_TITLE, ByteArrayInputStream(byteArrayOf(2, 3)))
+        val chapterId = fixture.repository.listCachedManga().single().chapters.single().id
+        val before = fixture.repository.stats().totalBytes
+
+        val result = fixture.repository.clearCachedSourceChapters(
+            MANGA_TITLE,
+            setOf(chapterId),
+            ReaderCacheVariantKind.PLUGIN,
+            SOURCE_ID.toString(),
+        )
+
+        assertNull(fixture.repository.readMangaCover(MANGA_TITLE))
+        assertEquals(before, result.bytes)
+        assertEquals(0L, fixture.repository.stats().totalBytes)
+    }
+
     /** Verifies that source summaries count all retained versions from the same source and deduplicate by cache key. */
     @Test
     fun sourceSummaryCountsAllContentVariants() = runTest {
@@ -554,9 +645,12 @@ class ReaderCacheRepositoryTest {
             every { title } returns MANGA_TITLE
             every { thumbnailUrl } returns "https://example/cover.jpg"
             every { viewerFlags } returns 7L
+            every { author } returns "缓存作者"
+            every { description } returns "第一段\n\n**第二段**"
+            every { status } returns SManga.ONGOING.toLong()
         }
         val page = Page(0, "0", "https://example/standalone/0")
-        fixture.repository.registerMangaSnapshot(manga)
+        fixture.repository.registerMangaSnapshot(manga, "缓存图源 (ZH)")
         fixture.repository.savePluginManifest(MANGA_TITLE, fixture.chapter, SOURCE_ID, listOf(page))
         fixture.repository.putPluginPage(SOURCE_ID, page.imageUrl!!, ByteArrayInputStream(byteArrayOf(1)))
 
@@ -565,13 +659,37 @@ class ReaderCacheRepositoryTest {
 
         assertEquals(88L, summary?.originMangaId)
         assertEquals(SOURCE_ID, summary?.sourceId)
+        assertEquals("缓存图源 (ZH)", summary?.sourceLabel)
+        assertEquals(SManga.ONGOING.toLong(), summary?.status)
         assertEquals("https://example/cover.jpg", summary?.thumbnailUrl)
         assertEquals(7L, summary?.viewerFlags)
+        assertEquals("缓存作者", summary?.author)
+        assertEquals("第一段\n\n**第二段**", summary?.description)
         assertNotNull(chapterId?.let(fixture.repository::getReadableManifest))
 
         fixture.repository.updateCachedViewerFlags(summary!!.identity, 11L)
 
         assertEquals(11L, fixture.repository.getCachedManga(summary.identity)?.viewerFlags)
+
+        // Empty source metadata must not erase the snapshot; a new repository instance must still restore author and description independently.
+        every { manga.author } returns " "
+        every { manga.description } returns null
+        every { manga.status } returns SManga.UNKNOWN.toLong()
+        fixture.repository.registerMangaSnapshot(manga, " ")
+        val restoredRepository = createFixture(this).repository
+        val restored = restoredRepository.getCachedManga(summary.identity)
+
+        assertEquals("缓存作者", restored?.author)
+        assertEquals("第一段\n\n**第二段**", restored?.description)
+        assertEquals("缓存图源 (ZH)", restored?.sourceLabel)
+        assertEquals(SManga.ONGOING.toLong(), restored?.status)
+
+        // The old information should be replaced by the next valid snapshot after the source update status or name.
+        every { manga.status } returns SManga.COMPLETED.toLong()
+        restoredRepository.registerMangaSnapshot(manga, "更新后的图源")
+        val updated = restoredRepository.getCachedManga(summary.identity)
+        assertEquals("更新后的图源", updated?.sourceLabel)
+        assertEquals(SManga.COMPLETED.toLong(), updated?.status)
     }
 
     /** Verifies that deleting a manga cache removes both page data and its management index. */
@@ -592,7 +710,8 @@ class ReaderCacheRepositoryTest {
     /** Creates the cache, chapter-identity resolver, and serialization dependencies used by repository tests. */
     private fun createFixture(scope: TestScope): Fixture {
         val context = mockk<Context> {
-            every { cacheDir } returns temporaryDirectory
+            every { cacheDir } returns temporaryDirectory.resolve("cache")
+            every { filesDir } returns temporaryDirectory.resolve("files")
         }
         val preferences = ReaderCachePreferences(InMemoryPreferenceStore())
         val diskCache = ReaderDiskCache(context, preferences, scope.backgroundScope)

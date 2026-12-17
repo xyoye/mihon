@@ -61,6 +61,7 @@ import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.ResetCategoryFlags
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.interactor.ResetViewerFlags
@@ -141,6 +142,9 @@ interface AppGraph : ViewModelGraph {
 
     val getFavorites: GetFavorites
     val mangaRepository: MangaRepository
+
+    // Cache Details Page reads an existing reading history and does not create additional historical records.
+    val historyRepository: HistoryRepository
     val getCategories: GetCategories
     val resetViewerFlags: ResetViewerFlags
     val resetCategoryFlags: ResetCategoryFlags

@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.encodeUtf8
@@ -73,8 +74,9 @@ class ReaderCacheRepository(
      * This method allows an empty manga index to be written first, and this information will be retained when the subsequent chapter manifest is registered.
      *
      * @param manga Current database manga.
+     * @param sourceLabel The source name that matches the manga details page at the time of writing; if missing, the existing snapshot is retained.
      */
-    fun registerMangaSnapshot(manga: Manga) {
+    fun registerMangaSnapshot(manga: Manga, sourceLabel: String? = null) {
         synchronized(indexLock) {
             val key = mangaIndexKey(manga.title)
             val current = readMangaIndex(key) ?: ReaderMangaCacheIndex(title = manga.title)
@@ -84,7 +86,13 @@ class ReaderCacheRepository(
                     title = manga.title,
                     originMangaId = manga.id,
                     sourceId = manga.source,
+                    sourceLabel = sourceLabel?.takeIf(String::isNotBlank) ?: current.sourceLabel,
+                    status = manga.status.takeUnless { it == SManga.UNKNOWN.toLong() }
+                        ?: current.status,
                     thumbnailUrl = manga.thumbnailUrl,
+                    // Retain existing valid snapshots when the source has not yet returned the data.
+                    author = manga.author?.takeIf(String::isNotBlank) ?: current.author,
+                    description = manga.description?.takeIf(String::isNotBlank) ?: current.description,
                     viewerFlags = manga.viewerFlags,
                 ),
             )
@@ -162,6 +170,23 @@ class ReaderCacheRepository(
                 manifest.variantKind == variantKind && manifest.sourceKey == sourceKey
             },
         )
+    }
+
+    /**
+     * Delete all versions of the selected sources under the manga at once, and share the reference scan to protect the shared pages of other sources.
+     *
+     * @param mangaTitle Manga title.
+     * @param sources Stable identity of the source to be deleted.
+     * @return The number of entries deleted and the number of valid cache bytes freed in this operation.
+     */
+    fun clearCachedSources(mangaTitle: String, sources: Set<ReaderCacheSourceIdentity>): ReaderCacheClearResult {
+        return synchronized(indexLock) {
+            val chapterIds = readMangaIndex(mangaIndexKey(mangaTitle))
+                ?.chapters?.mapTo(mutableSetOf(), ReaderCachedChapterIdentity::id).orEmpty()
+            clearCachedChapters(mangaTitle, chapterIds) { manifest ->
+                ReaderCacheSourceIdentity(manifest.variantKind, manifest.sourceKey) in sources
+            }
+        }
     }
 
     /**
@@ -265,11 +290,17 @@ class ReaderCacheRepository(
                 if (remainingMangaChapters.isEmpty()) {
                     // Deleting the final available chapter also reclaims the manga index and cover.
                     add(ReaderCacheNamespace.CHAPTER_INDEX to mangaKey)
+                    add(ReaderCacheNamespace.MANGA_COVER to mangaCoverKey(mangaTitle))
                 }
             }
-            val bytes = removalTargets.sumOf { (namespace, key) ->
+            // Index reduction also frees up space, counting only the keys involved in this operation to prevent parallel reading and writing from interfering with the results.
+            val affectedKeys = removalTargets + chapterUpdates.keys.map { chapterId ->
+                ReaderCacheNamespace.CHAPTER_INDEX to chapterIndexKey(chapterId)
+            } + (ReaderCacheNamespace.CHAPTER_INDEX to mangaKey)
+            val bytesBefore = affectedKeys.sumOf { (namespace, key) ->
                 diskCache.size(namespace, key) ?: 0L
             }
+            val removedCount = removalTargets.count { (namespace, key) -> diskCache.size(namespace, key) != null }
             removalTargets.forEach { (namespace, key) -> diskCache.remove(namespace, key) }
 
             chapterUpdates.forEach { (chapterId, remainingVariants) ->
@@ -282,7 +313,8 @@ class ReaderCacheRepository(
                 // Rewrite the manga index only when the chapter collection changes.
                 writeMangaIndex(mangaKey, mangaIndex.copy(chapters = remainingMangaChapters))
             }
-            ReaderCacheClearResult(removalTargets.size, bytes)
+            val bytesAfter = affectedKeys.sumOf { (namespace, key) -> diskCache.size(namespace, key) ?: 0L }
+            ReaderCacheClearResult(removedCount, (bytesBefore - bytesAfter).coerceAtLeast(0L))
         }
     }
 
@@ -763,7 +795,11 @@ class ReaderCacheRepository(
             title = index.title.ifBlank { identity },
             originMangaId = index.originMangaId,
             sourceId = index.sourceId,
+            sourceLabel = index.sourceLabel,
+            status = index.status,
             thumbnailUrl = index.thumbnailUrl,
+            author = index.author,
+            description = index.description,
             viewerFlags = index.viewerFlags,
             chapters = chapters,
             bytes = getCachedPageBytes(manifestsByChapter.values.flatten(), pageSizes),

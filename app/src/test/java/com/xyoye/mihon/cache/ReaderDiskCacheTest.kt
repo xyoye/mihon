@@ -145,6 +145,46 @@ class ReaderDiskCacheTest {
         assertTrue(cache.contains(ReaderCacheNamespace.PAGE, "new"))
     }
 
+    /** Keeps the most recently read old page after validating the reduced capacity instead of simply keeping the recently written page. */
+    @Test
+    fun reducingCapacityEvictsLeastRecentlyReadPages() = runTest {
+        val cache = createCache(this).apply { maxSizeOverride = 12L }
+        var now = 10_000L
+        cache.nowProvider = { now }
+        cache.put(ReaderCacheNamespace.PAGE, "early") { it.write(byteArrayOf(1, 2, 3, 4)) }
+        now += HOUR_MILLIS
+        cache.put(ReaderCacheNamespace.PAGE, "later") { it.write(byteArrayOf(5, 6, 7, 8)) }
+        now += HOUR_MILLIS
+        cache.open(ReaderCacheNamespace.PAGE, "early")?.use(InputStreamReader::readAll)
+
+        cache.maxSizeOverride = 4L
+        cache.trim()
+
+        assertTrue(cache.contains(ReaderCacheNamespace.PAGE, "early"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "later"))
+        assertEquals(4L, cache.stats().totalBytes)
+    }
+
+    /** When validating a reduction in capacity, priority is given to phasing out the text, even if the index and cover access times are kept as early as possible. */
+    @Test
+    fun reducingCapacityPreservesMetadataBeforePages() = runTest {
+        val cache = createCache(this).apply { maxSizeOverride = 12L }
+        var now = 10_000L
+        cache.nowProvider = { now }
+        cache.put(ReaderCacheNamespace.CHAPTER_INDEX, "index") { it.write(byteArrayOf(1, 2)) }
+        cache.put(ReaderCacheNamespace.MANGA_COVER, "cover") { it.write(byteArrayOf(3, 4)) }
+        now += HOUR_MILLIS
+        cache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(5, 6, 7, 8)) }
+
+        cache.maxSizeOverride = 4L
+        cache.trim()
+
+        assertTrue(cache.contains(ReaderCacheNamespace.CHAPTER_INDEX, "index"))
+        assertTrue(cache.contains(ReaderCacheNamespace.MANGA_COVER, "cover"))
+        assertFalse(cache.contains(ReaderCacheNamespace.PAGE, "page"))
+        assertEquals(4L, cache.stats().totalBytes)
+    }
+
     /** Valid content is not replaced when a single entry is verified to exceed its full capacity. */
     @Test
     fun rejectsCacheEntryLargerThanCapacity() = runTest {
@@ -217,10 +257,22 @@ class ReaderDiskCacheTest {
         assertEquals(0, cache.stats().entryCount)
     }
 
+    /** Validation application restart can restore cache entries from a durable directory. */
+    @Test
+    fun restoresEntriesFromPersistentDirectory() = runTest {
+        val firstCache = createCache(this)
+        firstCache.put(ReaderCacheNamespace.PAGE, "page") { it.write(byteArrayOf(1, 2, 3)) }
+
+        val secondCache = createCache(this)
+
+        assertTrue(secondCache.contains(ReaderCacheNamespace.PAGE, "page"))
+    }
+
     /** Creates cache instances using memory preferences and test directories. */
     private fun createCache(scope: TestScope): ReaderDiskCache {
         val context = mockk<Context> {
-            every { cacheDir } returns temporaryDirectory
+            every { cacheDir } returns temporaryDirectory.resolve("cache")
+            every { filesDir } returns temporaryDirectory.resolve("files")
         }
         val preferences = ReaderCachePreferences(InMemoryPreferenceStore()).apply {
             retentionDays.set(1)

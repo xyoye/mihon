@@ -20,12 +20,13 @@ import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.ByteArrayOutputStream
 import java.text.NumberFormat
+import kotlin.time.Instant
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
 /**
  * author: xyoye1997@outlook.com
  * time  : 2026/12/12
- * desc  : Associates the logical chapter ID with the cache summary of a single source.
+ * desc  : Combines cached manga snapshots with current library state and existing reading history for display.
  */
 internal data class CachedMangaItem(
     // Cache summary.
@@ -36,6 +37,10 @@ internal data class CachedMangaItem(
     val coverData: Any?,
     // Whether the image needs to be added to the unified cache after it has been successfully loaded.
     val shouldPersistLoadedCover: Boolean,
+    // The ID of the manga that is still on the library. The collection status is not determined based on a potentially outdated cached snapshot.
+    val libraryMangaId: Long?,
+    // The most recent reading time of the same logical manga in the current reading history.
+    val lastReadAt: Instant?,
 )
 
 /**
@@ -69,15 +74,17 @@ internal data class CachedSourceChapterItem(
 )
 
 /**
- * Reads cached manga and fills display metadata from manga records that still exist in the database.
+ * Reads manga metadata from the cached snapshot and queries the database only for current library state and reading history.
  *
  * @param context Application context.
  * @param repository Unified cache repository.
+ * @param mangaIdentity Optional manga ID. The details page only reads the summary of the current manga.
  * @return Cached manga that can be displayed.
  */
 internal suspend fun loadCachedManga(
     context: Context,
     repository: ReaderCacheRepository,
+    mangaIdentity: String? = null,
 ): List<CachedMangaItem> {
     val graph = context.appGraph
     val knownManga = (
@@ -90,38 +97,33 @@ internal suspend fun loadCachedManga(
             putIfAbsent(repository.mangaIdentity(manga.title), manga)
         }
     }
-    return repository.listCachedManga().map { summary ->
+    val summaries = if (mangaIdentity == null) {
+        // The management home page lists all readable manga.
+        repository.listCachedManga()
+    } else {
+        // The details page does not need to scan the cache indexes of other manga.
+        listOfNotNull(repository.getCachedManga(mangaIdentity))
+    }
+    val lastReadAt = if (mangaIdentity != null) {
+        // Reading history is only displayed on the details page. For manga with the same name across different plugins, the most recent record is used, and the management list does not perform additional history queries.
+        val mangaIds = knownManga.filter { manga -> repository.mangaIdentity(manga.title) == mangaIdentity }
+            .map { manga -> manga.id }
+        graph.historyRepository.getHistoryByMangaIds(mangaIds).values
+            .flatten()
+            .mapNotNull { history -> history.readAt }
+            .maxOrNull()
+    } else {
+        // The cache management list does not use the last read time.
+        null
+    }
+    return summaries.map { summary ->
         val databaseManga = knownMangaByIdentity[summary.identity]
-        if (databaseManga != null && summary.originMangaId == null) {
-            // Fill the manga snapshot when cache was created outside the reader so later database cleanup does not affect cache management.
-            repository.registerMangaSnapshot(databaseManga)
-        }
-        val mangaTitle = databaseManga?.title ?: summary.title
-        var cachedCover = repository.readMangaCover(mangaTitle)
-        if (cachedCover == null && databaseManga != null) {
-            // Record an upstream cover file when it still exists; on failure, keep the image loader's network fallback.
-            val coverFile = if (graph.coverCache.hasCustomCover(databaseManga.id)) {
-                graph.coverCache.getCustomCoverFile(databaseManga.id)
-            } else {
-                graph.coverCache.getCoverFile(databaseManga.thumbnailUrl)
-            }
-            if (coverFile?.isFile == true) {
-                coverFile.inputStream().use { input -> repository.putMangaCover(mangaTitle, input) }
-                cachedCover = repository.readMangaCover(mangaTitle)
-            }
-        }
+        val mangaTitle = summary.title
+        val cachedCover = repository.readMangaCover(mangaTitle)
         CachedMangaItem(
             summary = summary,
             mangaTitle = mangaTitle,
-            coverData = cachedCover ?: databaseManga?.let { manga ->
-                MangaCoverModel(
-                    mangaId = manga.id,
-                    sourceId = manga.source,
-                    isMangaFavorite = manga.favorite,
-                    url = manga.thumbnailUrl,
-                    lastModified = manga.coverLastModified,
-                )
-            } ?: summary.sourceId?.let { sourceId ->
+            coverData = cachedCover ?: summary.sourceId?.let { sourceId ->
                 MangaCoverModel(
                     mangaId = summary.originMangaId ?: CACHE_COVER_MANGA_ID,
                     sourceId = sourceId,
@@ -131,6 +133,8 @@ internal suspend fun loadCachedManga(
                 )
             },
             shouldPersistLoadedCover = cachedCover == null,
+            libraryMangaId = databaseManga?.takeIf { manga -> manga.favorite }?.id,
+            lastReadAt = lastReadAt,
         )
     }
 }

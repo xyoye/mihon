@@ -1,5 +1,6 @@
 package com.xyoye.mihon.cache
 
+import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.serialization.Serializable
 
 /**
@@ -38,6 +39,18 @@ enum class ReaderCacheVariantKind {
     // List of third-party pages, used only for cache-only reading.
     THIRD_PARTY,
 }
+
+/**
+ * author: xyoye1997@outlook.com
+ * time  : 2026/12/18
+ * desc  : Identifies cache sources by kind and primary key so equal display names remain distinct.
+ */
+data class ReaderCacheSourceIdentity(
+    // Plugin source or third-party source.
+    val variantKind: ReaderCacheVariantKind,
+    // Stable primary key of the source.
+    val sourceKey: String,
+)
 
 /**
  * author: xyoye1997@outlook.com
@@ -132,8 +145,16 @@ data class ReaderMangaCacheIndex(
     val originMangaId: Long? = null,
     // The plugin source ID corresponding to the most recent write to the cache, used to load the cover when the database record does not exist.
     val sourceId: Long? = null,
+    // The source display name that is the same as that on the regular details page when writing a snapshot.
+    val sourceLabel: String? = null,
+    // The publication status provided by the source. If unknown, the unknown value defined by the upstream is used.
+    val status: Long = SManga.UNKNOWN.toLong(),
     // The cover image URL recorded when the cache was last written.
     val thumbnailUrl: String? = null,
+    // The most recently saved valid author. When displayed, it no longer relies on database records.
+    val author: String? = null,
+    // The most recently saved valid original text of the synopsis, preserving line breaks and Markdown.
+    val description: String? = null,
     // Reading mode and screen orientation settings used independently for cached manga.
     val viewerFlags: Long = 0L,
     // The chapter ID of the chapter under the manga that has been written to the reader cache.
@@ -221,8 +242,16 @@ data class ReaderCachedMangaSummary(
     val originMangaId: Long?,
     // Most recently associated plugin source ID.
     val sourceId: Long?,
+    // The source name recorded in the manga data snapshot, distinguished from the source of the content in the chapter cache.
+    val sourceLabel: String?,
+    // The publication status recorded in the manga information snapshot.
+    val status: Long,
     // URL of the manga cover.
     val thumbnailUrl: String?,
+    // Author snapshot stored in the manga index.
+    val author: String?,
+    // Snapshot of the summary stored in the manga index.
+    val description: String?,
     // Manga-level reading configuration used for cache-only reading.
     val viewerFlags: Long,
     // This manga contains at least one chapter with one page of readable text.

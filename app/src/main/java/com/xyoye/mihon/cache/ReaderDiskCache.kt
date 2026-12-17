@@ -32,8 +32,8 @@ class ReaderDiskCache(
     private val preferences: ReaderCachePreferences,
     @AppCoroutineScope appScope: CoroutineScope,
 ) {
-        // Temporary files in the same directory.
-    private val root = File(context.cacheDir, ROOT_DIRECTORY)
+    // Standardize the root directory of the reader cache. The reader cache needs to be retained across process restarts and cannot be placed in the Android cacheDir, which can be reclaimed at any time.
+    private val root = File(context.filesDir, ROOT_DIRECTORY)
 
     // The upstream chapter cache will not be reused by the unified cache. Its residual space will be cleared on the first load.
     private val obsoleteRoots = OBSOLETE_DIRECTORIES.map { directory -> File(context.cacheDir, directory) }

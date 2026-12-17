@@ -38,7 +38,6 @@ import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.hippo.unifile.UniFile
-import com.xyoye.mihon.cache.ui.ReaderCacheSettingsScreen
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
@@ -277,8 +276,6 @@ object SettingsDataScreen : SearchableSettings {
 
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
-        val navigator = LocalNavigator.currentOrThrow
-
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_storage_usage),
             preferenceItems = listOf(
@@ -293,12 +290,6 @@ object SettingsDataScreen : SearchableSettings {
                         },
                     )
                 },
-
-                Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.xyoye_reader_cache),
-                    subtitle = stringResource(MR.strings.xyoye_reader_cache_summary),
-                    onClick = { navigator.push(ReaderCacheSettingsScreen) },
-                ),
             ),
         )
     }
