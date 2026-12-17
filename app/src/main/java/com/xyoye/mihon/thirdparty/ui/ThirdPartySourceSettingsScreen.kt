@@ -8,25 +8,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -34,9 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,13 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
@@ -80,14 +61,10 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.MoreVert
-import mihon.icons.materialsymbols.roundedfilled.Visibility
-import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.SliderItem
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -230,11 +207,9 @@ object ThirdPartySourceSettingsScreen : Screen() {
          * @return The validated configuration, or null when the input is invalid.
          */
         fun buildEditorConfig(): ThirdPartySourceConfig? {
-            val timeoutSeconds = timeout.toIntOrNull()?.coerceIn(
-                ThirdPartySourceConfig.MIN_TIMEOUT_SECONDS,
-                ThirdPartySourceConfig.MAX_TIMEOUT_SECONDS,
-            ) ?: return null
-            if (name.isBlank() || baseUrl.isBlank() || username.isBlank()) return null
+            // Use the same check as field hints, save the original input when beyond range, and save it unmoved.
+            if (!validateSourceEditor(name, baseUrl, username, timeout).isValid) return null
+            val timeoutSeconds = timeout.toIntOrNull() ?: return null
             return ThirdPartySourceConfig(
                 id = editingId ?: UUID.randomUUID().toString(),
                 name = name.trim(),
@@ -298,7 +273,6 @@ object ThirdPartySourceSettingsScreen : Screen() {
         BackHandler(enabled = editorVisible) { requestEditorExit() }
 
         if (editorVisible) {
-            val editorConfig = buildEditorConfig()
             val showPasswordOnEditEnabled = showPasswordOnEditInitiallyEnabled || password.text.isNotEmpty()
             SourceEditorScreen(
                 isEditing = editingExistingSource,
@@ -335,7 +309,6 @@ object ThirdPartySourceSettingsScreen : Screen() {
                 connectionTestMessage = connectionTestMessage,
                 connectionTestSucceeded = connectionTestSucceeded,
                 connectionTestRunning = connectionTestRunning,
-                saveEnabled = editorConfig != null,
                 onNavigateUp = ::requestEditorExit,
                 onSave = {
                     val message = if (saveEditor()) {
@@ -370,12 +343,7 @@ object ThirdPartySourceSettingsScreen : Screen() {
                                 context.contextStringResource(MR.strings.xyoye_connection_success)
                             } else {
                                 context.contextStringResource(
-                                    MR.strings.xyoye_connection_failed_detail,
-                                    generateSequence(result.exceptionOrNull()) { it.cause }
-                                        .lastOrNull()
-                                        ?.javaClass
-                                        ?.simpleName
-                                        .orEmpty(),
+                                    sourceConnectionErrorResource(result.exceptionOrNull()),
                                 )
                             }
                             connectionTestRunning = false
@@ -787,361 +755,6 @@ private fun SourceInstanceEmptyState(onAdd: () -> Unit) {
             Text(stringResource(MR.strings.xyoye_add_source))
         }
     }
-}
-
-/**
-         * Opens a new page or edits it.
- *
- * @param onEdit Opens the instance editor.
- * @param title Source Name.
- * @param onEnabledChange Enabled-state change callback.
- * @param onDelete Delete callback.
- * @param onEnabledChange Enabled-state change callback.
- * @param title Source Name.
- * @param onEnabledChange Enabled-state change callback.
- * @param onEdit Opens the instance editor.
- * @param title Group title.
- * @param onEnabledChange Enabled-state change callback.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- * @param reorderScope Sort Item Field.
- * @param onEnabledChange Enabled-state change callback.
- * @param onEdit Opens the instance editor.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- * @param onTest Test connection callback.
- * @param onTest Test connection callback.
- * @param onTest Test connection callback.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEdit Opens the instance editor.
- * @param onTest Test connection callback.
- * @param onTest Test connection callback.
- */
-@Composable
-private fun SourceEditorScreen(
-    isEditing: Boolean,
-    name: String,
-    onNameChange: (String) -> Unit,
-    baseUrl: String,
-    onBaseUrlChange: (String) -> Unit,
-    username: String,
-    onUsernameChange: (String) -> Unit,
-    password: TextFieldState,
-    timeout: String,
-    onTimeoutChange: (String) -> Unit,
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    downloadEnabled: Boolean,
-    onDownloadEnabledChange: (Boolean) -> Unit,
-    readerPrefetchPages: Int,
-    onReaderPrefetchPagesChange: (Int) -> Unit,
-    showPasswordOnEdit: Boolean,
-    showPasswordOnEditEnabled: Boolean,
-    onShowPasswordOnEditChange: (Boolean) -> Unit,
-    connectionTestMessage: String?,
-    connectionTestSucceeded: Boolean?,
-    connectionTestRunning: Boolean,
-    saveEnabled: Boolean,
-    onNavigateUp: () -> Unit,
-    onSave: () -> Unit,
-    onTest: () -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            AppBar(
-                title = stringResource(
-                    if (isEditing) {
-                        MR.strings.xyoye_edit_webdav_source
-                    } else {
-                        MR.strings.xyoye_add_webdav_source
-                    },
-                ),
-                navigateUp = onNavigateUp,
-                actions = {
-                    TextButton(
-                        onClick = onSave,
-                        enabled = saveEnabled && !connectionTestRunning,
-                    ) {
-                        Text(stringResource(MR.strings.action_save))
-                    }
-                },
-            )
-        },
-    ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .padding(contentPadding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = MaterialTheme.padding.medium),
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            EditorSectionTitle(stringResource(MR.strings.xyoye_connection_settings))
-            OutlinedTextField(
-                value = name,
-                onValueChange = onNameChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(MR.strings.xyoye_source_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = onBaseUrlChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(MR.strings.xyoye_webdav_url)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next,
-                ),
-            )
-            OutlinedTextField(
-                value = timeout,
-                onValueChange = onTimeoutChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(MR.strings.xyoye_timeout_seconds)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next,
-                ),
-            )
-
-            EditorSectionTitle(stringResource(MR.strings.xyoye_authentication))
-            OutlinedTextField(
-                value = username,
-                onValueChange = onUsernameChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(MR.strings.xyoye_username)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            var hidePassword by remember { mutableStateOf(true) }
-            OutlinedSecureTextField(
-                state = password,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentType = ContentType.Password },
-                label = { Text(stringResource(MR.strings.xyoye_password)) },
-                supportingText = if (isEditing && password.text.isEmpty()) {
-                    { Text(stringResource(MR.strings.xyoye_password_unchanged_hint)) }
-                } else {
-                    null
-                },
-                trailingIcon = {
-                    IconButton(onClick = { hidePassword = !hidePassword }) {
-                        Icon(
-                            imageVector = if (hidePassword) {
-                                MaterialSymbols.RoundedFilled.Visibility
-                            } else {
-                                MaterialSymbols.RoundedFilled.VisibilityOff
-                            },
-                            contentDescription = stringResource(
-                                if (hidePassword) {
-                                    MR.strings.xyoye_show_password
-                                } else {
-                                    MR.strings.xyoye_hide_password
-                                },
-                            ),
-                        )
-                    }
-                },
-                textObfuscationMode = if (hidePassword) {
-                    TextObfuscationMode.Hidden
-                } else {
-                    TextObfuscationMode.Visible
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-            )
-
-            EditorSectionTitle(stringResource(MR.strings.xyoye_source_behavior))
-            SourceBehaviorSettingsGroup(
-                enabled = enabled,
-                onEnabledChange = onEnabledChange,
-                downloadEnabled = downloadEnabled,
-                onDownloadEnabledChange = onDownloadEnabledChange,
-                readerPrefetchPages = readerPrefetchPages,
-                onReaderPrefetchPagesChange = onReaderPrefetchPagesChange,
-                showPasswordOnEdit = showPasswordOnEdit,
-                showPasswordOnEditEnabled = showPasswordOnEditEnabled,
-                onShowPasswordOnEditChange = onShowPasswordOnEditChange,
-            )
-
-            OutlinedButton(
-                onClick = onTest,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = saveEnabled && !connectionTestRunning,
-            ) {
-                if (connectionTestRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.size(MaterialTheme.padding.small))
-                }
-                Text(stringResource(MR.strings.xyoye_test_connection))
-            }
-            connectionTestMessage?.let { message ->
-                Text(
-                    text = message,
-                    color = if (connectionTestSucceeded == true) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Spacer(modifier = Modifier.height(MaterialTheme.padding.large))
-        }
-    }
-}
-
-/**
- * Presents source behavior switches in a compact list to reduce redundant spacing between standalone rows.
- *
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- * @param reorderScope Sort Item Field.
- * @param onEnabledChange Enabled-state change callback.
- * @param onEdit Opens the instance editor.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- */
-@Composable
-private fun SourceBehaviorSettingsGroup(
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    downloadEnabled: Boolean,
-    onDownloadEnabledChange: (Boolean) -> Unit,
-    readerPrefetchPages: Int,
-    onReaderPrefetchPagesChange: (Int) -> Unit,
-    showPasswordOnEdit: Boolean,
-    showPasswordOnEditEnabled: Boolean,
-    onShowPasswordOnEditChange: (Boolean) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SourceBehaviorSwitchRow(
-            title = stringResource(MR.strings.xyoye_enabled),
-            checked = enabled,
-            onCheckedChange = onEnabledChange,
-        )
-        SourceBehaviorSwitchRow(
-            title = stringResource(MR.strings.xyoye_allow_as_download_source),
-            checked = downloadEnabled,
-            enabled = enabled,
-            onCheckedChange = onDownloadEnabledChange,
-        )
-        SliderItem(
-            value = readerPrefetchPages,
-            valueRange = 0..ThirdPartySourceConfig.MAX_READER_PREFETCH_PAGES,
-            label = stringResource(MR.strings.xyoye_reader_prefetch_pages),
-            valueString = if (
-                readerPrefetchPages == ThirdPartySourceConfig.DEFAULT_READER_PREFETCH_PAGES_SETTING
-            ) {
-                stringResource(MR.strings.label_default)
-            } else {
-                readerPrefetchPages.toString()
-            },
-            onChange = onReaderPrefetchPagesChange,
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-        SourceBehaviorSwitchRow(
-            title = stringResource(MR.strings.xyoye_show_password_on_edit),
-            summary = stringResource(
-                if (showPasswordOnEditEnabled) {
-                    MR.strings.xyoye_show_password_on_edit_summary
-                } else {
-                    MR.strings.xyoye_show_password_on_edit_requires_password
-                },
-            ),
-            checked = showPasswordOnEdit,
-            enabled = showPasswordOnEditEnabled,
-            onCheckedChange = onShowPasswordOnEditChange,
-        )
-    }
-}
-
-/**
- * Draws a global source order that can be dragged.
- *
- * @param title Group title.
- * @param summary Group Use Description.
- * @param kind Source type.
- * @param dragEnabled Whether to allow drag-ordering.
- * @param onEnabledChange Enabled-state change callback.
- */
-@Composable
-private fun SourceBehaviorSwitchRow(
-    title: String,
-    summary: String? = null,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val titleColor = MaterialTheme.colorScheme.onSurface.copy(
-        alpha = if (enabled) 1f else DISABLED_ALPHA,
-    )
-    val summaryColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-        alpha = if (enabled) 1f else DISABLED_ALPHA,
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (summary == null) 52.dp else 64.dp)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = titleColor,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            summary?.let {
-                Text(
-                    text = it,
-                    color = summaryColor,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
-    }
-}
-
-/**
- * Draws the group title and purpose description of the settings.
- *
- * @param title Group title.
- */
-@Composable
-private fun EditorSectionTitle(title: String) {
-    Text(
-        text = title,
-        modifier = Modifier.padding(top = MaterialTheme.padding.medium),
-        color = MaterialTheme.colorScheme.secondary,
-        style = MaterialTheme.typography.bodyMedium,
-    )
 }
 
 /**

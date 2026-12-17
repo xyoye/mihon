@@ -25,6 +25,8 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 - Build cached manga details from dedicated components modeled after manga details cover, title, and chapter rows; expose the cover behind the toolbar with chapter sorting, show cached snapshots for author, description, status, and source, use Unknown author when absent, and support global title search and long-press copy; always show source tabs, limit horizontal paging to the chapter list while keeping metadata and tabs in the vertical scroll; provide library details or not-in-library state, read-only total cache size and last-read time, expandable description, cache-only reading, and batch deletion; toolbar deletion supports selecting sources, briefly reports released space, and returns to cache management after deleting the final cached chapter.
 - Save cache slider values and apply policy when adjustment ends; confirm cleanup before shrinking below current usage and restore the previous capacity when cancelled; capacity eviction removes least-recently-used pages first while preserving indexes and covers when possible. Cache management name sorting follows library locale rules, cached chapters support name or cache-time sorting stored per manga, and large-screen details use side-by-side metadata and chapters.
 
+- Refine third-party source editor grouping and alignment, place the enable switch at the top, keep password options beside the password field, and give connection testing an icon with actionable errors; show validation errors below their fields and stop silently correcting out-of-range timeouts.
+
 ### Added and improved
 
 - Protect WebDAV passwords with Android Keystore; never write them to ordinary preferences or logs.
