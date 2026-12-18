@@ -25,8 +25,7 @@ import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.xyoye.mihon.cache.ui.ReaderCacheManagementScreen
-import com.xyoye.mihon.thirdparty.ui.ThirdPartySourceSettingsScreen
+import com.xyoye.mihon.settings.ForkSettingsEntry
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -40,7 +39,6 @@ import mihon.icons.materialsymbols.rounded.Code
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Explore
-import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Palette
 import mihon.icons.materialsymbols.rounded.Search
@@ -199,10 +197,10 @@ object SettingsMainScreen : Screen() {
             screen = SettingsDownloadScreen,
         ),
         Item(
-            titleRes = MR.strings.xyoye_third_party_sources,
-            subtitleRes = MR.strings.xyoye_third_party_sources_summary,
-            icon = MaterialSymbols.Rounded.Storage,
-            screen = ThirdPartySourceSettingsScreen,
+            titleRes = ForkSettingsEntry.sourcesTitle,
+            subtitleRes = ForkSettingsEntry.sourcesSummary,
+            icon = ForkSettingsEntry.sourcesIcon,
+            screen = ForkSettingsEntry.sourcesScreen,
         ),
         Item(
             titleRes = MR.strings.pref_category_tracking,
@@ -223,10 +221,10 @@ object SettingsMainScreen : Screen() {
             screen = SettingsDataScreen,
         ),
         Item(
-            titleRes = MR.strings.xyoye_reader_cache_management,
-            subtitleRes = MR.strings.xyoye_reader_cache_management_summary,
-            icon = MaterialSymbols.Rounded.Folder,
-            screen = ReaderCacheManagementScreen,
+            titleRes = ForkSettingsEntry.cacheTitle,
+            subtitleRes = ForkSettingsEntry.cacheSummary,
+            icon = ForkSettingsEntry.cacheIcon,
+            screen = ForkSettingsEntry.cacheScreen,
         ),
         Item(
             titleRes = MR.strings.pref_category_security,

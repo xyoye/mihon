@@ -2,6 +2,7 @@ package com.xyoye.mihon.thirdparty.content
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import com.xyoye.mihon.cache.ReaderCacheAccess
 import com.xyoye.mihon.cache.ReaderChapterManifest
 import com.xyoye.mihon.thirdparty.config.ThirdPartySourcePreferences
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferProgress
@@ -13,11 +14,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.chapter.model.toSChapter
-import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +46,7 @@ class WebDavChapterSyncer(
     private val preferences: ThirdPartySourcePreferences,
     private val downloadProvider: DownloadProvider,
     private val downloadCache: DownloadCache,
-    private val chapterCache: ChapterCache,
+    private val chapterCache: ReaderCacheAccess,
     private val chapterMatcher: ThirdPartyChapterMatcher,
     private val indexStore: ThirdPartyMangaIndexStore,
     private val webDavClient: WebDavClient,

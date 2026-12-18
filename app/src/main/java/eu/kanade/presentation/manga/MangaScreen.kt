@@ -2,7 +2,6 @@ package eu.kanade.presentation.manga
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,7 +44,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
-import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
+import com.xyoye.mihon.manga.ThirdPartyMangaActions
+import com.xyoye.mihon.manga.ThirdPartyMangaUiState
+import com.xyoye.mihon.manga.chapter
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.ChapterHeader
@@ -58,7 +59,6 @@ import eu.kanade.presentation.manga.components.MangaToolbar
 import eu.kanade.presentation.manga.components.MissingChapterCountListItem
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.data.download.model.Download
-import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -81,6 +81,7 @@ import kotlin.time.Instant
 @Composable
 fun MangaScreen(
     state: MangaViewModel.State.Success,
+    thirdPartyActions: ThirdPartyMangaActions,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
     isTabletUi: Boolean,
@@ -88,10 +89,7 @@ fun MangaScreen(
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
-    onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
-    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
-    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -103,7 +101,6 @@ fun MangaScreen(
 
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
-    onThirdPartyRefresh: (() -> Unit)?,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
@@ -118,14 +115,10 @@ fun MangaScreen(
     onMigrateClicked: (() -> Unit)?,
     onEditNotesClicked: () -> Unit,
 
-    // Chapter source diagnostics
-    onDiagnoseChapterClicked: (Chapter) -> Unit,
-
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
-    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
@@ -145,6 +138,7 @@ fun MangaScreen(
 
     if (!isTabletUi) {
         MangaScreenSmallImpl(
+            thirdPartyActions = thirdPartyActions,
             state = state,
             snackbarHostState = snackbarHostState,
             nextUpdate = nextUpdate,
@@ -152,10 +146,7 @@ fun MangaScreen(
             chapterSwipeEndAction = chapterSwipeEndAction,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
-            onThirdPartyChapterClicked = onThirdPartyChapterClicked,
             onDownloadChapter = onDownloadChapter,
-            onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
-            onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
@@ -165,7 +156,6 @@ fun MangaScreen(
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterClicked = onFilterButtonClicked,
             onRefresh = onRefresh,
-            onThirdPartyRefresh = onThirdPartyRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
             onCoverClicked = onCoverClicked,
@@ -178,8 +168,6 @@ fun MangaScreen(
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-            onMultiSyncClicked = onMultiSyncClicked,
-            onDiagnoseChapterClicked = onDiagnoseChapterClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
@@ -188,6 +176,7 @@ fun MangaScreen(
         )
     } else {
         MangaScreenLargeImpl(
+            thirdPartyActions = thirdPartyActions,
             state = state,
             snackbarHostState = snackbarHostState,
             chapterSwipeStartAction = chapterSwipeStartAction,
@@ -195,10 +184,7 @@ fun MangaScreen(
             nextUpdate = nextUpdate,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
-            onThirdPartyChapterClicked = onThirdPartyChapterClicked,
             onDownloadChapter = onDownloadChapter,
-            onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
-            onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
             onWebViewClicked = onWebViewClicked,
@@ -208,7 +194,6 @@ fun MangaScreen(
             onCopyTagToClipboard = onCopyTagToClipboard,
             onFilterButtonClicked = onFilterButtonClicked,
             onRefresh = onRefresh,
-            onThirdPartyRefresh = onThirdPartyRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
             onCoverClicked = onCoverClicked,
@@ -221,8 +206,6 @@ fun MangaScreen(
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
-            onMultiSyncClicked = onMultiSyncClicked,
-            onDiagnoseChapterClicked = onDiagnoseChapterClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
@@ -235,16 +218,14 @@ fun MangaScreen(
 @Composable
 private fun MangaScreenSmallImpl(
     state: MangaViewModel.State.Success,
+    thirdPartyActions: ThirdPartyMangaActions,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
-    onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
-    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
-    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -257,7 +238,6 @@ private fun MangaScreenSmallImpl(
 
     onFilterClicked: () -> Unit,
     onRefresh: () -> Unit,
-    onThirdPartyRefresh: (() -> Unit)?,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
@@ -272,14 +252,10 @@ private fun MangaScreenSmallImpl(
     onMigrateClicked: (() -> Unit)?,
     onEditNotesClicked: () -> Unit,
 
-    // Chapter source diagnostics
-    onDiagnoseChapterClicked: (Chapter) -> Unit,
-
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
-    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
@@ -326,8 +302,8 @@ private fun MangaScreenSmallImpl(
                 navigateUp = navigateUp,
                 onClickFilter = onFilterClicked,
                 onClickShare = onShareClicked,
-                thirdPartySourceRefreshState = state.thirdPartySourceRefreshState,
-                onClickThirdPartyRefresh = onThirdPartyRefresh,
+                thirdPartySourceRefreshState = state.thirdParty.refresh,
+                onClickThirdPartyRefresh = thirdPartyActions.refresh,
                 onClickDownload = onDownloadActionClicked,
                 onClickEditCategory = onEditCategoryClicked,
                 onClickRefresh = onRefresh,
@@ -348,7 +324,7 @@ private fun MangaScreenSmallImpl(
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
                 onDownloadChapter = onDownloadChapter,
-                onMultiSyncClicked = onMultiSyncClicked.takeIf { state.thirdPartyScanSnapshot.hasEnabledSources },
+                onMultiSyncClicked = thirdPartyActions.sync.takeIf { state.thirdParty.scan.hasEnabledSources },
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 fillFraction = 1f,
             )
@@ -458,21 +434,15 @@ private fun MangaScreenSmallImpl(
                     }
 
                     sharedChapterItems(
+                        thirdPartyState = state.thirdParty,
+                        thirdPartyActions = thirdPartyActions,
                         manga = state.manga,
                         chapters = listItem,
-                        thirdPartyScanSnapshot = state.thirdPartyScanSnapshot,
-                        thirdPartySyncingChapterIds = state.thirdPartySyncingChapterIds,
-                        thirdPartySyncProgressByChapterId = state.thirdPartySyncProgressByChapterId,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
                         onChapterClicked = onChapterClicked,
-                        onThirdPartyChapterClicked = onThirdPartyChapterClicked,
-                        onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
-                        onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                         onDownloadChapter = onDownloadChapter,
-                        onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
-                        onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
                         downloadProgressProvider = downloadProgressProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
@@ -486,16 +456,14 @@ private fun MangaScreenSmallImpl(
 @Composable
 fun MangaScreenLargeImpl(
     state: MangaViewModel.State.Success,
+    thirdPartyActions: ThirdPartyMangaActions,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
-    onThirdPartyChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
-    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
-    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
     onWebViewClicked: (() -> Unit)?,
@@ -508,7 +476,6 @@ fun MangaScreenLargeImpl(
 
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
-    onThirdPartyRefresh: (() -> Unit)?,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
@@ -523,14 +490,10 @@ fun MangaScreenLargeImpl(
     onMigrateClicked: (() -> Unit)?,
     onEditNotesClicked: () -> Unit,
 
-    // Chapter source diagnostics
-    onDiagnoseChapterClicked: (Chapter) -> Unit,
-
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
-    onMultiSyncClicked: (List<Chapter>) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
 
     // For swipe actions
@@ -570,8 +533,8 @@ fun MangaScreenLargeImpl(
                 navigateUp = navigateUp,
                 onClickFilter = onFilterButtonClicked,
                 onClickShare = onShareClicked,
-                thirdPartySourceRefreshState = state.thirdPartySourceRefreshState,
-                onClickThirdPartyRefresh = onThirdPartyRefresh,
+                thirdPartySourceRefreshState = state.thirdParty.refresh,
+                onClickThirdPartyRefresh = thirdPartyActions.refresh,
                 onClickDownload = onDownloadActionClicked,
                 onClickEditCategory = onEditCategoryClicked,
                 onClickRefresh = onRefresh,
@@ -594,7 +557,7 @@ fun MangaScreenLargeImpl(
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
                 onDownloadChapter = onDownloadChapter,
-                onMultiSyncClicked = onMultiSyncClicked.takeIf { state.thirdPartyScanSnapshot.hasEnabledSources },
+                onMultiSyncClicked = thirdPartyActions.sync.takeIf { state.thirdParty.scan.hasEnabledSources },
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 fillFraction = 0.5f,
                 modifier = Modifier
@@ -702,21 +665,15 @@ fun MangaScreenLargeImpl(
                             }
 
                             sharedChapterItems(
+                                thirdPartyState = state.thirdParty,
+                                thirdPartyActions = thirdPartyActions,
                                 manga = state.manga,
                                 chapters = listItem,
-                                thirdPartyScanSnapshot = state.thirdPartyScanSnapshot,
-                                thirdPartySyncingChapterIds = state.thirdPartySyncingChapterIds,
-                                thirdPartySyncProgressByChapterId = state.thirdPartySyncProgressByChapterId,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
                                 onChapterClicked = onChapterClicked,
-                                onThirdPartyChapterClicked = onThirdPartyChapterClicked,
-                                onSyncChapterClicked = { chapter -> onMultiSyncClicked(listOf(chapter)) },
-                                onDiagnoseChapterClicked = onDiagnoseChapterClicked,
                                 onDownloadChapter = onDownloadChapter,
-                                onDownloadChapterFromThirdParty = onDownloadChapterFromThirdParty,
-                                onDownloadChapterFromPlugin = onDownloadChapterFromPlugin,
                                 downloadProgressProvider = downloadProgressProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
@@ -777,20 +734,14 @@ private fun SharedMangaBottomActionMenu(
 
 private fun LazyListScope.sharedChapterItems(
     manga: Manga,
+    thirdPartyState: ThirdPartyMangaUiState,
+    thirdPartyActions: ThirdPartyMangaActions,
     chapters: List<ChapterList>,
-    thirdPartyScanSnapshot: ThirdPartyMangaScanSnapshot,
-    thirdPartySyncingChapterIds: Set<Long>,
-    thirdPartySyncProgressByChapterId: Map<Long, Float>,
     isAnyChapterSelected: Boolean,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onChapterClicked: (Chapter) -> Unit,
-    onThirdPartyChapterClicked: (Chapter) -> Unit,
-    onSyncChapterClicked: (Chapter) -> Unit,
-    onDiagnoseChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
-    onDownloadChapterFromThirdParty: ((ChapterList.Item) -> Unit)?,
-    onDownloadChapterFromPlugin: ((ChapterList.Item) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -851,27 +802,7 @@ private fun LazyListScope.sharedChapterItems(
                             onChapterClicked = onChapterClicked,
                         )
                     },
-                    thirdPartySourceMatched = if (thirdPartyScanSnapshot.hasEnabledSources) {
-                        item.id in thirdPartyScanSnapshot.matchedChapterIds
-                    } else {
-                        null
-                    },
-                    thirdPartySourceSyncing = item.id in thirdPartySyncingChapterIds,
-                    thirdPartySourceSyncProgress = thirdPartySyncProgressByChapterId[item.id],
-                    thirdPartySourceEnabled = !isAnyChapterSelected,
-                    onThirdPartySourceOpenClick = { onThirdPartyChapterClicked(item.chapter) },
-                    onThirdPartySourceSyncClick = { onSyncChapterClicked(item.chapter) },
-                    onThirdPartySourceDiagnoseClick = { onDiagnoseChapterClicked(item.chapter) },
-                    onThirdPartyDownloadClick = if (thirdPartyScanSnapshot.hasEnabledDownloadSources) {
-                        onDownloadChapterFromThirdParty?.let { download -> { download(item) } }
-                    } else {
-                        null
-                    },
-                    onPluginDownloadClick = if (thirdPartyScanSnapshot.hasEnabledDownloadSources) {
-                        onDownloadChapterFromPlugin?.let { download -> { download(item) } }
-                    } else {
-                        null
-                    },
+                    thirdParty = thirdPartyActions.chapter(thirdPartyState, item, !isAnyChapterSelected),
                     onDownloadClick = if (onDownloadChapter != null) {
                         { onDownloadChapter(listOf(item), it) }
                     } else {

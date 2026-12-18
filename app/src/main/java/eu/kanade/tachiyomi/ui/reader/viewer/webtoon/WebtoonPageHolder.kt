@@ -9,11 +9,11 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
-import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.reader.ReaderCacheMissingPageException
+import com.xyoye.mihon.reader.ReaderPageLoadBridge
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.ui.reader.loader.ReaderCacheMissingPageException
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -25,13 +25,11 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
@@ -80,19 +78,8 @@ class WebtoonPageHolder(
 
     private val scope = MainScope()
 
-    /**
-     * Job for loading the page.
-     */
-    private var loadJob: Job? = null
-
-    // Wait for prefetched remote pages to commit to disk so off-screen holders do not initiate extra network requests.
-    private var cachedPageObserverJob: Job? = null
-
-    // A fully read remote page does not need another request after page switching.
-    private var imageLoadCompleted = false
-
-    // Whether this task was triggered by a committed page; such tasks must not be cancelled by current-page network prioritization.
-    private var isCacheOnlyLoad = false
+    // Fork scheduling owns page tasks; the holder retains upstream decoding and display behavior.
+    private val pageLoad = ReaderPageLoadBridge(scope, { page }, ::loadPageAndProcessStatus)
 
     init {
         refreshLayoutParams()
@@ -108,63 +95,15 @@ class WebtoonPageHolder(
     fun bind(page: ReaderPage) {
         val pageChanged = this.page != page
         this.page = page
-        loadJob?.cancel()
-        loadJob = null
-        cachedPageObserverJob?.cancel()
-        cachedPageObserverJob = null
-        isCacheOnlyLoad = false
-        if (pageChanged) {
-            imageLoadCompleted = false
-        }
-        if (isThirdPartyPage()) {
-            observeCachedRemotePage()
-        } else {
-            startPageLoad(readCachedPageOnly = false)
-        }
+        pageLoad.bind(changed = pageChanged)
         refreshLayoutParams()
     }
 
     /** Gives the current page priority in the source bridge. */
-    fun prioritizeRemotePageLoad() {
-        if (!isThirdPartyPage()) return
-        startPageLoad(readCachedPageOnly = false)
-    }
+    fun prioritizeRemotePageLoad() = pageLoad.prioritize()
 
-    /** Cancels reads for non-current remote pages so underlying Range requests are cancelled synchronously. */
-    fun cancelRemotePageLoad() {
-        if (!isThirdPartyPage() || imageLoadCompleted || isCacheOnlyLoad) return
-        loadJob?.cancel()
-        loadJob = null
-        isCacheOnlyLoad = false
-    }
-
-    /** Waits for a bound remote page to finish disk prefetch, then decodes it using plugin-source holder semantics. */
-    private fun observeCachedRemotePage() {
-        val observedPage = page ?: return
-        val loader = observedPage.chapter.pageLoader as? ThirdPartyPageLoader ?: return
-        cachedPageObserverJob = scope.launch {
-            loader.cachedPageIndexes.first { observedPage.index in it }
-            if (page == observedPage) {
-                startPageLoad(readCachedPageOnly = true)
-            }
-        }
-    }
-
-    /**
-     * Starts page-state collection and image reading without creating duplicate tasks for the same holder.
-     *
-     * @param readCachedPageOnly Whether this was triggered by an already committed page.
-     */
-    private fun startPageLoad(readCachedPageOnly: Boolean) {
-        if (loadJob?.isActive == true || imageLoadCompleted) return
-        isCacheOnlyLoad = readCachedPageOnly
-        loadJob = scope.launch { loadPageAndProcessStatus() }
-    }
-
-    /** Gives the current page priority in the source bridge. */
-    private fun isThirdPartyPage(): Boolean {
-        return page?.chapter?.pageLoader is ThirdPartyPageLoader
-    }
+    /** Stops this holder's remote network read. */
+    fun cancelRemotePageLoad() = pageLoad.cancelRemote()
 
     private fun refreshLayoutParams() {
         frame.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -181,12 +120,7 @@ class WebtoonPageHolder(
      * Called when the view is recycled and added to the view pool.
      */
     override fun recycle() {
-        loadJob?.cancel()
-        loadJob = null
-        cachedPageObserverJob?.cancel()
-        cachedPageObserverJob = null
-        imageLoadCompleted = false
-        isCacheOnlyLoad = false
+        pageLoad.detach()
         page = null
 
         removeErrorLayout()
@@ -259,24 +193,9 @@ class WebtoonPageHolder(
     private suspend fun setImage() {
         progressIndicator.setProgress(0)
 
-        val currentPage = page ?: return
-        val loader = currentPage.chapter.pageLoader ?: return
-        val streamFn = currentPage.stream
-
+        if (page == null) return
         try {
-            val buffer = if (loader is ThirdPartyPageLoader) {
-                if (isCacheOnlyLoad) {
-                    loader.readCachedPage(currentPage) ?: run {
-                        restartCachedPageObserver()
-                        return
-                    }
-                } else {
-                    loader.readPage(currentPage)
-                }
-            } else {
-                streamFn ?: return
-                runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-            }
+            val buffer = pageLoad.read() ?: return
             // Splitting and merging decode the image, which is CPU work
             val (source, isAnimated) = withContext(Dispatchers.Default) {
                 val source = process(buffer)
@@ -294,7 +213,7 @@ class WebtoonPageHolder(
                     ),
                 )
                 removeErrorLayout()
-                imageLoadCompleted = true
+                pageLoad.complete()
             }
         } catch (e: Throwable) {
             // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.
@@ -304,17 +223,6 @@ class WebtoonPageHolder(
                 setError(e)
             }
         }
-    }
-
-    /** Stops this holder's remote network read. */
-    private fun restartCachedPageObserver() {
-        val currentLoadJob = loadJob
-        loadJob = null
-        isCacheOnlyLoad = false
-        cachedPageObserverJob?.cancel()
-        cachedPageObserverJob = null
-        observeCachedRemotePage()
-        currentLoadJob?.cancel()
     }
 
     private fun process(imageSource: BufferedSource): BufferedSource {

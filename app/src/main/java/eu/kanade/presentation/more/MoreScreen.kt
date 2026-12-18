@@ -5,17 +5,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.settings.ForkSettingsEntry
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.automirroredrounded.Label
-import mihon.icons.materialsymbols.rounded.Cloud
 import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
-import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.QueryStats
 import mihon.icons.materialsymbols.rounded.Settings
@@ -106,8 +105,8 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.xyoye_third_party_transfer),
-                    icon = MaterialSymbols.Rounded.Cloud,
+                    title = stringResource(ForkSettingsEntry.transferTitle),
+                    icon = ForkSettingsEntry.transferIcon,
                     onPreferenceClick = onClickThirdPartyTransfer,
                 )
             }
@@ -134,8 +133,8 @@ fun MoreScreen(
             }
             item {
                 TextPreferenceWidget(
-                    title = stringResource(MR.strings.xyoye_reader_cache_management),
-                    icon = MaterialSymbols.Rounded.Folder,
+                    title = stringResource(ForkSettingsEntry.cacheTitle),
+                    icon = ForkSettingsEntry.cacheIcon,
                     onPreferenceClick = onClickCacheManagement,
                 )
             }

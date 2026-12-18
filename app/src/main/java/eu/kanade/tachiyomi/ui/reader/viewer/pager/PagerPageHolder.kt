@@ -4,11 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
 import androidx.core.view.isVisible
-import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
+import com.xyoye.mihon.reader.ReaderCacheMissingPageException
+import com.xyoye.mihon.reader.ReaderPageLoadBridge
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.ui.reader.loader.ReaderCacheMissingPageException
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
@@ -21,13 +21,11 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import okio.Buffer
 import okio.BufferedSource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
@@ -62,87 +60,28 @@ class PagerPageHolder(
 
     private val scope = MainScope()
 
-    /**
-     * Job for loading the page and processing changes to the page's status.
-     */
-    private var loadJob: Job? = null
-
-    // Wait for adjacent remote pages to commit to disk so ViewPager off-screen pages do not initiate network requests.
-    private var cachedPageObserverJob: Job? = null
-
-    // A fully read remote page does not need another request after page switching.
-    private var imageLoadCompleted = false
-
-    // Whether this task consumes only committed pages and does not compete for remote network priority.
-    private var isCacheOnlyLoad = false
+    // Fork scheduling owns page tasks; the holder retains upstream decoding and display behavior.
+    private val pageLoad = ReaderPageLoadBridge(scope, { page }, ::loadPageAndProcessStatus)
 
     init {
-        if (isThirdPartyPage()) {
-            observeCachedRemotePage()
-        } else {
-            startPageLoad(readCachedPageOnly = false)
-        }
+        pageLoad.bind()
     }
 
-    /** Restores display preloading for adjacent cached remote pages after reattachment. */
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (isThirdPartyPage() && !imageLoadCompleted && cachedPageObserverJob?.isActive != true) {
-            observeCachedRemotePage()
-        }
+        pageLoad.attach()
     }
 
-    /**
-     * Called when this view is detached from the window. Unsubscribes any active subscription.
-     */
-    @SuppressLint("ClickableViewAccessibility")
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        loadJob?.cancel()
-        loadJob = null
-        cachedPageObserverJob?.cancel()
-        cachedPageObserverJob = null
-        isCacheOnlyLoad = false
+        pageLoad.detach()
     }
 
     /** Gives the current page priority in the source bridge. */
-    fun prioritizeRemotePageLoad() {
-        if (!isThirdPartyPage()) return
-        startPageLoad(readCachedPageOnly = false)
-    }
+    fun prioritizeRemotePageLoad() = pageLoad.prioritize()
 
-    /** Cancels reads for non-current remote pages so underlying Range requests are cancelled synchronously. */
-    fun cancelRemotePageLoad() {
-        if (!isThirdPartyPage() || imageLoadCompleted || isCacheOnlyLoad) return
-        loadJob?.cancel()
-        loadJob = null
-        isCacheOnlyLoad = false
-    }
-
-    /** Waits for adjacent remote pages to finish disk prefetch, then decodes them according to ViewPager off-screen semantics. */
-    private fun observeCachedRemotePage() {
-        val loader = page.chapter.pageLoader as? ThirdPartyPageLoader ?: return
-        cachedPageObserverJob = scope.launch {
-            loader.cachedPageIndexes.first { page.index in it }
-            startPageLoad(readCachedPageOnly = true)
-        }
-    }
-
-    /**
-     * Starts page-state collection and image reading without creating duplicate tasks for the same holder.
-     *
-     * @param readCachedPageOnly Whether this was triggered by an already committed page.
-     */
-    private fun startPageLoad(readCachedPageOnly: Boolean) {
-        if (loadJob?.isActive == true || imageLoadCompleted) return
-        isCacheOnlyLoad = readCachedPageOnly
-        loadJob = scope.launch { loadPageAndProcessStatus() }
-    }
-
-    /** Gives the current page priority in the source bridge. */
-    private fun isThirdPartyPage(): Boolean {
-        return page.chapter.pageLoader is ThirdPartyPageLoader
-    }
+    /** Stops this holder's remote network read. */
+    fun cancelRemotePageLoad() = pageLoad.cancelRemote()
 
     private fun initProgressIndicator() {
         if (progressIndicator == null) {
@@ -215,23 +154,8 @@ class PagerPageHolder(
     private suspend fun setImage() {
         progressIndicator?.setProgress(0)
 
-        val loader = page.chapter.pageLoader ?: return
-        val streamFn = page.stream
-
         try {
-            val buffer = if (loader is ThirdPartyPageLoader) {
-                if (isCacheOnlyLoad) {
-                    loader.readCachedPage(page) ?: run {
-                        restartCachedPageObserver()
-                        return
-                    }
-                } else {
-                    loader.readPage(page)
-                }
-            } else {
-                streamFn ?: return
-                runInterruptible(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
-            }
+            val buffer = pageLoad.read() ?: return
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (source, isAnimated, background) = withContext(Dispatchers.Default) {
                 val source = process(item, buffer)
@@ -259,7 +183,7 @@ class PagerPageHolder(
                     pageBackground = background
                 }
                 removeErrorLayout()
-                imageLoadCompleted = true
+                pageLoad.complete()
             }
         } catch (e: Throwable) {
             // runInterruptible may express coroutine cancellation as InterruptedIOException; restore cancellation semantics to avoid a false error state.
@@ -269,17 +193,6 @@ class PagerPageHolder(
                 setError(e)
             }
         }
-    }
-
-    /** Stops this holder's remote network read. */
-    private fun restartCachedPageObserver() {
-        val currentLoadJob = loadJob
-        loadJob = null
-        isCacheOnlyLoad = false
-        cachedPageObserverJob?.cancel()
-        cachedPageObserverJob = null
-        observeCachedRemotePage()
-        currentLoadJob?.cancel()
     }
 
     private fun process(page: ReaderPage, imageSource: BufferedSource): BufferedSource {

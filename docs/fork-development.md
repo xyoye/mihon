@@ -107,3 +107,33 @@ Clear boundaries reduce upstream integration cost:
 - [ ] Define Fork release tag naming and signing procedures.
 
 ## Current Fork integration boundaries
+
+Third-party content sources and reader cache implementations are concentrated under `app/src/main/java/com/xyoye/mihon/`.
+Upstream screens continue to own native layout, navigation lifecycle, and reader image presentation. The following points
+connect Fork behavior:
+
+| Upstream integration point | Fork implementation | Boundary constraints |
+| --- | --- | --- |
+| Library item flow, badges, and visibility lifecycle | `LibrarySyncCoordinator`, `LibrarySyncRefresher`, `LibrarySyncPreferences`, `LibrarySyncUi` | Scan the complete library when entering it; preserve upstream pull-to-refresh behavior; allow one refresh round at a time and scan at most two manga concurrently; retain failed records; stop an instance after authentication failure or two consecutive network failures and retry it in the next round. |
+| `MangaViewModel` | `MangaThirdPartyCoordinator` | Scans, upload confirmations, and download projections belong to the coordinator and are destroyed with the detail screen. |
+| Manga detail layouts and chapter rows | `ThirdPartyMangaUiState`, `ThirdPartyMangaActions`, `ThirdPartyChapterUi` | Use shared state and action objects; keep synchronization and diagnostic dialogs in the Fork package; coverage is independent of list filtering. |
+| `ReaderActivity`, `ReaderViewModel`, `ChapterLoader` | `ReaderSourceRequest`, `ReaderContentBridge`, `CachedReaderSession` | Carry source constraints through the reader session; allow fallback only for the default entry; explicit sources never switch silently and cancellation never triggers fallback. |
+| Pager and webtoon holders | `ReaderPageLoadBridge` | Share task cancellation and cache observation; decode only committed off-screen pages and prioritize remote reads from the visible page. |
+| Upstream `ChapterCache` | `ReaderCacheAccess` | Keep the upstream class as the existing call entry while the cache protocol and implementation remain in the Fork package. |
+| Download queue | `ThirdPartyDownloadQueueProjection`, `ThirdPartyDownloadQueueSection` | Project only unfinished third-party downloads; the independent transfer screen owns uploads and complete records. |
+| More, Settings, and settings routes | `ForkSettingsEntry` | Centralize entry names, icons, and destinations while upstream owns navigation lifecycle. |
+| Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
+| `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure, retain map leases for existing streams, and serialize reads and closes on one native handle. |
+
+| Upstream integration point | Fork implementation | Boundary constraints |
+| --- | --- | --- |
+| `MangaViewModel` | `MangaThirdPartyCoordinator` | Scans, upload confirmation state, and download projections belong to the coordinator, whose scope ends with the detail screen. |
+| Manga detail phone and large-screen layouts and chapter rows | `ThirdPartyMangaUiState`, `ThirdPartyMangaActions`, `ThirdPartyChapterUi` | Use shared state and action objects; keep synchronization and diagnostic dialogs in the Fork package. |
+| `ReaderActivity`, `ReaderViewModel`, `ChapterLoader` | `ReaderSourceRequest`, `ReaderContentBridge`, `CachedReaderSession` | Carry source constraints through the reader session; the default entry may fall back after initial-open failure, explicit sources never switch silently, and cancellation never triggers fallback. |
+| Pager and webtoon holders | `ReaderPageLoadBridge` | Share task cancellation and cache observation; decode only committed off-screen pages and prioritize remote reads from the visible page. |
+| Upstream `ChapterCache` | `ReaderCacheAccess` | Keep the upstream class as the existing call entry while the cache protocol and implementation remain in the Fork package. |
+| Download queue | `ThirdPartyDownloadQueueProjection`, `ThirdPartyDownloadQueueSection` | Project only unfinished third-party downloads; the independent transfer screen continues to manage uploads and complete records. |
+| More, Settings, and settings routes | `ForkSettingsEntry` | Centralize entry names, icons, and destinations while upstream still owns navigation lifecycle. |
+| Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
+
+Application identity, versioning, and release signing are documented in [MihonX identity and release builds](mihonx-identity.md).

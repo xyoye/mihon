@@ -1,0 +1,114 @@
+package com.xyoye.mihon.manga
+
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
+import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
+import eu.kanade.tachiyomi.source.Source
+import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.interactor.GetMangaWithChapters
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+
+/**
+ * author: xyoye1997@outlook.com
+ * time  : 2026/12/18
+ * desc  : Verifies that rapid cancellation and retry on the details screen cannot be overwritten by an older task and still preserves scan-failure feedback.
+ */
+class MangaThirdPartyCoordinatorTest {
+    /** Retry immediately after cancellation, so that the completion of the old task does not clean up the new task or restore the old state. */
+    @Test
+    fun restartsImmediatelyAfterCancellation(): Unit = runBlocking {
+        val scanner = mockk<ThirdPartyMangaScanner>()
+        every { scanner.getCachedSnapshot(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot()
+        val firstStarted = CompletableDeferred<Unit>()
+        coEvery { scanner.scan(any(), any(), any()) } coAnswers {
+            firstStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val coordinator = coordinator(scope, scanner)
+            coordinator.refreshThirdPartySources()
+            withTimeout(5_000) { firstStarted.await() }
+            coordinator.cancelThirdPartySourceRefresh()
+            coordinator.uiState.first().refresh shouldBe ThirdPartySourceRefreshState.NOT_REFRESHED
+
+            val secondStarted = CompletableDeferred<Unit>()
+            val secondResult = CompletableDeferred<ThirdPartyMangaScanSnapshot>()
+            coEvery { scanner.scan(any(), any(), any()) } coAnswers {
+                secondStarted.complete(Unit)
+                secondResult.await()
+            }
+            coordinator.refreshThirdPartySources()
+            withTimeout(5_000) { secondStarted.await() }
+            coordinator.uiState.first().refresh shouldBe ThirdPartySourceRefreshState.REFRESHING
+            secondResult.complete(ThirdPartyMangaScanSnapshot(hasEnabledSources = true, matchedChapterIds = setOf(9)))
+            val result = withTimeout(5_000) {
+                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.COMPLETE }
+            }
+            result.scan.matchedChapterIds shouldBe setOf(9L)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** When an instance fails to scan, the titlebar should display a failure, while retaining the available matching provided by the scanner. */
+    @Test
+    fun keepsMatchesWhenScanReportsPartialFailure(): Unit = runBlocking {
+        val scanner = mockk<ThirdPartyMangaScanner>()
+        every { scanner.getCachedSnapshot(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot()
+        coEvery { scanner.scan(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot(
+            hasEnabledSources = true,
+            matchedChapterIds = setOf(9L),
+            failedSourceCount = 1,
+            failedSourceIds = setOf("unreachable"),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val coordinator = coordinator(scope, scanner)
+            coordinator.refreshThirdPartySources()
+            val result = withTimeout(5_000) {
+                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.FAILED }
+            }
+            result.scan.matchedChapterIds shouldBe setOf(9L)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Creates a coordinator with controlled database flows and transfer queue state.
+     *
+     * @param scope Test Life Cycle.
+     * @param scanner Controllable Scanning Service.
+     * @return Test Concoder.
+     */
+    private fun coordinator(scope: CoroutineScope, scanner: ThirdPartyMangaScanner): MangaThirdPartyCoordinator {
+        val manga = Manga.create().copy(id = 1L, source = 2L)
+        val getManga = mockk<GetMangaWithChapters>()
+        coEvery { getManga.subscribe(1L, true) } returns flowOf(manga to emptyList<Chapter>())
+        val sources = mockk<SourceManager>()
+        coEvery { sources.getOrStub(2L) } returns mockk<Source>()
+        val transfers = mockk<ThirdPartyTransferManager>()
+        every { transfers.tasks } returns MutableStateFlow(emptyList<ThirdPartyTransferTask>())
+        return MangaThirdPartyCoordinator(1L, scope, getManga, sources, scanner, transfers)
+    }
+}

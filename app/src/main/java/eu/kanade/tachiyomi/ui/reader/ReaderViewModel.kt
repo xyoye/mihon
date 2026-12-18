@@ -10,8 +10,10 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.xyoye.mihon.cache.ReaderCacheRepository
-import com.xyoye.mihon.cache.ReaderCacheVariantKind
-import com.xyoye.mihon.cache.selectCachedChapterIdentity
+import com.xyoye.mihon.reader.CachedReaderSession
+import com.xyoye.mihon.reader.ReaderContentBridge
+import com.xyoye.mihon.reader.ReaderSourceRequest
+import com.xyoye.mihon.reader.captureMangaCover
 import com.xyoye.mihon.thirdparty.content.ThirdPartyContentResolver
 import com.xyoye.mihon.thirdparty.content.ThirdPartyPageLoader
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
@@ -93,7 +95,6 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
-import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
@@ -102,7 +103,6 @@ import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
@@ -165,21 +165,12 @@ class ReaderViewModel(
      */
     val mangaId = savedState.get<Long>("manga") ?: -1L
     private val initialChapterId = savedState.get<Long>("chapter") ?: -1L
-    private val sourceOverride = savedState.get<String>("xyoye_source_kind")
-        ?.let { name -> ContentSourceKind.entries.firstOrNull { it.name == name } }
-    private val thirdPartySourceId = savedState.get<String>("xyoye_third_party_source_id")
-    private val cacheMangaIdentity = savedState.get<String>("xyoye_cache_manga_identity")
-    private val cacheChapterIdentity = savedState.get<String>("xyoye_cache_chapter_id")
 
-    // Plugin or third-party source type locked by the cache-only entry.
-    private val cacheVariantKind = savedState.get<String>("xyoye_cache_variant_kind")
-        ?.let { name -> ReaderCacheVariantKind.entries.firstOrNull { kind -> kind.name == name } }
-
-    // Plugin source or third-party instance key locked by the cache-only entry.
-    private val cacheSourceKey = savedState.get<String>("xyoye_cache_source_key")
-
-    // Source name shown in the cache-only reader toolbar.
-    private val cacheSourceLabel = savedState.get<String>("xyoye_cache_source_label")
+    // Parse all Fork source-entry parameters into one request model.
+    private val sourceRequest = ReaderSourceRequest.from(savedState)
+    private val cacheMangaIdentity = sourceRequest.cacheMangaIdentity
+    private val cacheChapterIdentity = sourceRequest.cacheChapterIdentity
+    private val cacheSourceLabel = sourceRequest.cacheSourceLabel
 
     // Stable cache-only chapter identity used to restore position after list changes.
     private var currentCacheChapterIdentity =
@@ -190,7 +181,7 @@ class ReaderViewModel(
         }
 
     // Cache-only entry does not depend on database IDs; it uses stable manga and chapter identities stored in the cache.
-    val isCacheOnly = !cacheMangaIdentity.isNullOrBlank() && !cacheChapterIdentity.isNullOrBlank()
+    val isCacheOnly = sourceRequest.cacheOnly
     val hasValidArgs = (mangaId != -1L && initialChapterId != -1L) || isCacheOnly
 
     private val eventChannel = Channel<Event>()
@@ -403,7 +394,7 @@ class ReaderViewModel(
                 incognitoMode = getIncognitoState.await(manga.source)
                 mutableState.update { it.copy(manga = manga, source = source) }
                 readerCacheRepository.registerMangaSnapshot(manga, source.getNameForMangaInfo())
-                cacheMangaCover(manga)
+                readerCacheRepository.captureMangaCover(manga, coverCache)
                 if (chapterId == -1L) chapterId = initialChapterId
 
                 loader = ChapterLoader(
@@ -411,16 +402,11 @@ class ReaderViewModel(
                     downloadManager,
                     downloadProvider,
                     chapterCache,
-                    readerCacheRepository,
                     appScope,
                     ::canLoadAhead,
                     manga,
                     source,
-                    thirdPartyContentResolver,
-                    webDavClient,
-                    sourceOverride,
-                    thirdPartySourceId,
-                    cacheOnly = false,
+                    readerContentBridge(manga, source, sourceRequest),
                 )
 
                 chapterList = loadChapterList()
@@ -435,69 +421,33 @@ class ReaderViewModel(
     }
 
     /**
+     * Supplies upstream reader context to the Fork source bridge.
+     *
+     * @param manga Current manga.
+     * @param source Current Plugin Source.
+     * @param request This Source Constraint.
+     * @return Source bridge for this session.
+     */
+    private fun readerContentBridge(manga: Manga, source: Source, request: ReaderSourceRequest): ReaderContentBridge {
+        return ReaderContentBridge(
+            context, downloadManager, chapterCache, readerCacheRepository,
+            manga, source, thirdPartyContentResolver, webDavClient, request,
+        )
+    }
+
+    /**
      * Constructes temporary manga and chapters from the Cache Index and repeats the existing reader to display the page.
      *
      * Cache-only chapters use negative temporary IDs and store stable cache identity in the chapter URL. Without a database entity, reading history is not written.
      * Readed Status or Bookmark.
      */
     private suspend fun initStandaloneCache() {
-        val mangaIdentity = checkNotNull(cacheMangaIdentity)
-        val initialCacheChapterId = checkNotNull(cacheChapterIdentity)
-        val cachedManga = checkNotNull(readerCacheRepository.getCachedManga(mangaIdentity)) {
-            "Requested cached manga is unavailable"
-        }
-        val syntheticManga = Manga.create().copy(
-            id = CACHE_MANGA_ID,
-            source = cachedManga.sourceId ?: CACHE_SOURCE_ID,
-            title = cachedManga.title,
-            thumbnailUrl = cachedManga.thumbnailUrl,
-            viewerFlags = cachedManga.viewerFlags,
-        )
-        val syntheticSource = StubSource(
-            id = syntheticManga.source,
-            lang = "",
-            name = "",
-        )
-        val cachedVariantKind = checkNotNull(cacheVariantKind)
-        val cachedSourceKey = checkNotNull(cacheSourceKey)
-        val sourceChapters = cachedManga.chapters.mapNotNull { cachedChapter ->
-            // Source-scoped entries keep only chapters readable from that source so previous and next navigation cannot cross sources.
-            val cachedSource = cachedChapter.sources.firstOrNull { source ->
-                source.variantKind == cachedVariantKind && source.sourceKey == cachedSourceKey
-            } ?: return@mapNotNull null
-            cachedChapter to cachedSource
-        }
-        chapterList = sourceChapters.mapIndexed { index, (cachedChapter, cachedSource) ->
-            val name = cachedSource?.chapterName
-                ?.takeIf(String::isNotBlank)
-                ?: cachedChapter.names.minByOrNull(String::length).orEmpty()
-            ReaderChapter(
-                Chapter.create().copy(
-                    id = CACHE_CHAPTER_ID_BASE - index,
-                    mangaId = CACHE_MANGA_ID,
-                    dateFetch = Instant.fromEpochMilliseconds(
-                        cachedSource?.updatedAtMillis ?: cachedChapter.updatedAtMillis,
-                    ),
-                    sourceOrder = index.toLong(),
-                    url = cachedChapter.id,
-                    name = name,
-                    chapterNumber = ChapterRecognition.parseChapterNumber(cachedManga.title, name),
-                ),
-            )
-        }.sortedWith(compareBy { chapter -> chapter.chapter.chapterNumber })
-        val selectedChapterIdentity = selectCachedChapterIdentity(
-            restoredChapterId = currentCacheChapterIdentity,
-            initialChapterId = initialCacheChapterId,
-            availableChapterIds = chapterList.mapTo(mutableSetOf()) { chapter -> chapter.chapter.url },
-        ) ?: error("Requested cached chapter is unavailable")
-        if (selectedChapterIdentity != currentCacheChapterIdentity) {
-            // Do not reuse the stale chapter page position when falling back to the initial entry.
-            chapterPageIndex = -1
-        }
-        val initialChapter = chapterList.first { chapter ->
-            chapter.chapter.url == selectedChapterIdentity
-        }
-
+        val cached = CachedReaderSession.create(readerCacheRepository, sourceRequest, currentCacheChapterIdentity)
+        val syntheticManga = cached.manga
+        val syntheticSource = cached.source
+        chapterList = cached.chapters
+        val initialChapter = cached.initialChapter
+        if (initialChapter.chapter.url != currentCacheChapterIdentity) chapterPageIndex = -1
         incognitoMode = true
         chapterId = initialChapter.chapter.id
         currentCacheChapterIdentity = initialChapter.chapter.url
@@ -507,43 +457,22 @@ class ReaderViewModel(
             downloadManager,
             downloadProvider,
             chapterCache,
-            readerCacheRepository,
             appScope,
             ::canLoadAhead,
             syntheticManga,
             syntheticSource,
-            thirdPartyContentResolver,
-            webDavClient,
-            sourceOverride = ContentSourceKind.CACHE,
-            cacheOnly = true,
-            cacheVariantKind = cachedVariantKind,
-            cacheSourceKey = cachedSourceKey,
-            cacheSourceLabel = cacheSourceLabel?.let { sourceLabel ->
-                context.stringResource(MR.strings.xyoye_reader_cache_source_label, sourceLabel)
-            },
+            readerContentBridge(
+                syntheticManga,
+                syntheticSource,
+                sourceRequest.copy(
+                    sourceOverride = ContentSourceKind.CACHE,
+                    cacheSourceLabel = cacheSourceLabel?.let { label ->
+                        context.stringResource(MR.strings.xyoye_reader_cache_source_label, label)
+                    },
+                ),
+            ),
         )
         loadChapter(checkNotNull(loader), initialChapter)
-    }
-
-    /**
-     * Copies a cover already present in the upstream cover cache into the unified reader cache during reading.
-     *
-     * Cover caching failures must not block chapter reading; retry an undownloaded remote cover during later reading or cache-management access.
-     *
-     * @param manga Current manga.
-     */
-    private fun cacheMangaCover(manga: Manga) {
-        val coverFile = if (coverCache.hasCustomCover(manga.id)) {
-            // A custom cover is an explicit user choice and takes priority over the plugin-provided regular cover.
-            coverCache.getCustomCoverFile(manga.id)
-        } else {
-            // Copy a regular cover only after the upstream cover loader has stored it, avoiding extra network access during reader initialization.
-            coverCache.getCoverFile(manga.thumbnailUrl)
-        }
-        if (coverFile?.isFile != true) return
-        runCatching {
-            coverFile.inputStream().use { input -> readerCacheRepository.putMangaCover(manga.title, input) }
-        }
     }
 
     /**
@@ -1371,12 +1300,3 @@ private val PROGRESS_SAVE_DELAY = 2.seconds
  * @return Replaces the value after the specified range.
  */
 private fun Long.setFlag(flag: Long, mask: Long): Long = this and mask.inv() or (flag and mask)
-
-// Temporary manga ID used for cache-only reading.
-private const val CACHE_MANGA_ID = -2L
-
-// Placeholder source ID used when the cache snapshot lacks original plugin metadata.
-private const val CACHE_SOURCE_ID = -2L
-
-// Starting value for temporary cache-only chapter IDs, kept separate from positive database IDs.
-private const val CACHE_CHAPTER_ID_BASE = -10_000L

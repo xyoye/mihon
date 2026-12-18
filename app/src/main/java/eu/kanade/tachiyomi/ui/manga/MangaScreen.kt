@@ -21,10 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
-import com.xyoye.mihon.thirdparty.model.ContentSourceKind
-import com.xyoye.mihon.thirdparty.ui.ChapterSourceDiagnosticDialog
-import com.xyoye.mihon.thirdparty.ui.SyncTargetDialog
+import com.xyoye.mihon.manga.thirdPartyMangaActions
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.manga.model.toSManga
@@ -67,7 +64,6 @@ import mihon.feature.migration.dialog.MigrateMangaDialog
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class MangaScreen(
@@ -86,9 +82,6 @@ class MangaScreen(
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val graph = context.appGraph
-        var diagnosticChapter by remember { mutableStateOf<Chapter?>(null) }
-        var diagnostics by remember { mutableStateOf<List<ChapterSourceDiagnostic>?>(null) }
-        var syncChapters by remember { mutableStateOf<List<Chapter>?>(null) }
         val viewModel =
             assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
                 create(mangaId = mangaId, isFromSource = fromSource)
@@ -105,8 +98,8 @@ class MangaScreen(
         val isHttpSource = remember { successState.source is HttpSource }
 
         DisposableEffect(viewModel) {
-            viewModel.refreshThirdPartySources()
-            onDispose(viewModel::cancelThirdPartySourceRefresh)
+            viewModel.thirdParty.refreshThirdPartySources()
+            onDispose(viewModel.thirdParty::cancelThirdPartySourceRefresh)
         }
 
         LaunchedEffect(successState.manga, viewModel.source) {
@@ -121,7 +114,16 @@ class MangaScreen(
             }
         }
 
+        val thirdPartyActions = thirdPartyMangaActions(
+            context,
+            successState,
+            viewModel.thirdParty::toggleThirdPartySourceRefresh,
+            { viewModel.toggleAllSelection(false) },
+            viewModel::downloadChapterFromThirdParty,
+            viewModel::downloadChapterFromPlugin,
+        )
         MangaScreen(
+            thirdPartyActions = thirdPartyActions,
             state = successState,
             snackbarHostState = viewModel.snackbarHostState,
             nextUpdate = successState.manga.expectedNextUpdate,
@@ -130,21 +132,7 @@ class MangaScreen(
             chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
             navigateUp = navigator::pop,
             onChapterClicked = { openChapter(context, it) },
-            onThirdPartyChapterClicked = { chapter ->
-                context.startActivity(
-                    ReaderActivity.newIntent(
-                        context = context,
-                        mangaId = chapter.mangaId,
-                        chapterId = chapter.id,
-                        sourceKind = ContentSourceKind.THIRD_PARTY,
-                    ),
-                )
-            },
             onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
-            onDownloadChapterFromThirdParty =
-            viewModel::downloadChapterFromThirdParty.takeIf { !successState.source.isLocalOrStub() },
-            onDownloadChapterFromPlugin =
-            viewModel::downloadChapterFromPlugin.takeIf { !successState.source.isLocalOrStub() },
             downloadProgressProvider = viewModel::getDownloadProgress,
             onAddToLibraryClicked = {
                 if (successState.manga.favorite) {
@@ -178,8 +166,7 @@ class MangaScreen(
             onTagSearch = { scope.launch { performGenreSearch(navigator, it, viewModel.source!!) } },
             onFilterButtonClicked = viewModel::showSettingsDialog,
             onRefresh = viewModel::fetchAllFromSource,
-            onThirdPartyRefresh = viewModel::toggleThirdPartySourceRefresh
-                .takeIf { successState.thirdPartyScanSnapshot.hasEnabledSources },
+
             onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
             onCoverClicked = viewModel::showCoverDialog,
@@ -196,87 +183,12 @@ class MangaScreen(
             onMultiBookmarkClicked = viewModel::bookmarkChapters,
             onMultiMarkAsReadClicked = viewModel::markChaptersRead,
             onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
-            onMultiSyncClicked = { chapters -> syncChapters = chapters },
-            onDiagnoseChapterClicked = { chapter ->
-                diagnosticChapter = chapter
-                diagnostics = null
-                scope.launch {
-                    diagnostics = graph.chapterSourceDiagnoser.diagnose(
-                        successState.manga,
-                        chapter,
-                        successState.source,
-                    )
-                }
-            },
             onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
             onChapterSwipe = viewModel::chapterSwipe,
             onChapterSelected = viewModel::toggleSelection,
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,
         )
-
-        syncChapters?.let { chapters ->
-            val settings = graph.thirdPartySourcePreferences.settings.get().normalized()
-            val instances = settings.instances.filter { it.enabled }
-            val selectedChapterIds = chapters.mapTo(HashSet(), Chapter::id)
-            val downloadedChapterIds = successState.chapters
-                .filterIsInstance<ChapterList.Item>()
-                .filter { it.isDownloaded && it.id in selectedChapterIds }
-                .mapTo(HashSet()) { it.id }
-            SyncTargetDialog(
-                instances = instances,
-                chapterIds = selectedChapterIds,
-                downloadedChapterIds = downloadedChapterIds,
-                matchedChapterIdsBySourceId = successState.thirdPartyScanSnapshot.matchedChapterIdsBySourceId,
-                onDismissRequest = { syncChapters = null },
-                onConfirm = { selection ->
-                    graph.thirdPartySourcePreferences.settings.set(
-                        settings.copy(
-                            lastSyncTargetIds = selection.sourceIds,
-                        ),
-                    )
-                    scope.launch {
-                        graph.thirdPartyTransferManager.enqueueUploads(
-                            manga = successState.manga,
-                            chapters = chapters,
-                            sourceIds = selection.sourceIds,
-                            existingChapterIdsBySourceId =
-                            successState.thirdPartyScanSnapshot.matchedChapterIdsBySourceId,
-                            downloadedChapterIds = downloadedChapterIds,
-                            overwriteExisting = selection.overwriteExisting,
-                            deleteLocalAfterSuccess = selection.deleteLocalAfterSuccess,
-                            migrateToLocalAfterSuccess = selection.migrateToLocalAfterSuccess,
-                        )
-                    }
-                    viewModel.toggleAllSelection(false)
-                    syncChapters = null
-                },
-            )
-        }
-
-        diagnosticChapter?.let { chapter ->
-            ChapterSourceDiagnosticDialog(
-                diagnostics = diagnostics,
-                onDismissRequest = {
-                    diagnosticChapter = null
-                    diagnostics = null
-                },
-                onOpenOnce = { diagnostic ->
-                    diagnosticChapter = null
-                    diagnostics = null
-                    viewModel.toggleAllSelection(false)
-                    context.startActivity(
-                        ReaderActivity.newIntent(
-                            context = context,
-                            mangaId = chapter.mangaId,
-                            chapterId = chapter.id,
-                            sourceKind = diagnostic.sourceKind,
-                            thirdPartySourceId = diagnostic.sourceId,
-                        ),
-                    )
-                },
-            )
-        }
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 

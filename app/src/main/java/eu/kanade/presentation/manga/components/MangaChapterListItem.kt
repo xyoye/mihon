@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.manga.ThirdPartyChapterUi
 import com.xyoye.mihon.thirdparty.ui.ThirdPartyChapterCloudIcon
 import eu.kanade.tachiyomi.data.download.model.Download
 import me.saket.swipe.SwipeableActionsBox
@@ -62,15 +63,7 @@ fun MangaChapterListItem(
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
-    thirdPartySourceMatched: Boolean?,
-    thirdPartySourceSyncing: Boolean,
-    thirdPartySourceSyncProgress: Float?,
-    thirdPartySourceEnabled: Boolean,
-    onThirdPartySourceOpenClick: () -> Unit,
-    onThirdPartySourceSyncClick: () -> Unit,
-    onThirdPartySourceDiagnoseClick: () -> Unit,
-    onThirdPartyDownloadClick: (() -> Unit)?,
-    onPluginDownloadClick: (() -> Unit)?,
+    thirdParty: ThirdPartyChapterUi?,
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -181,15 +174,15 @@ fun MangaChapterListItem(
                 }
             }
 
-            if (thirdPartySourceMatched != null) {
+            thirdParty?.let { item ->
                 ThirdPartyChapterCloudIcon(
-                    matched = thirdPartySourceMatched,
-                    syncing = thirdPartySourceSyncing,
-                    syncProgress = thirdPartySourceSyncProgress,
-                    enabled = thirdPartySourceEnabled,
-                    onOpenClick = onThirdPartySourceOpenClick,
-                    onSyncClick = onThirdPartySourceSyncClick,
-                    onDiagnoseClick = onThirdPartySourceDiagnoseClick,
+                    matched = item.matched,
+                    syncing = item.syncing,
+                    syncProgress = item.progress,
+                    enabled = item.enabled,
+                    onOpenClick = item.open,
+                    onSyncClick = item.sync,
+                    onDiagnoseClick = item.diagnose,
                 )
             }
             ChapterDownloadIndicator(
@@ -197,8 +190,8 @@ fun MangaChapterListItem(
                 downloadStateProvider = downloadStateProvider,
                 downloadProgressProvider = downloadProgressProvider,
                 onClick = { onDownloadClick?.invoke(it) },
-                onThirdPartyDownloadClick = onThirdPartyDownloadClick,
-                onPluginDownloadClick = onPluginDownloadClick,
+                onThirdPartyDownloadClick = thirdParty?.downloadThirdParty,
+                onPluginDownloadClick = thirdParty?.downloadPlugin,
             )
         }
     }

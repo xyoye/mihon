@@ -4,16 +4,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
@@ -39,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
+import com.xyoye.mihon.thirdparty.ui.ThirdPartyDownloadQueueSection
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -49,7 +43,6 @@ import eu.kanade.presentation.download.DownloadQueueList
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Sort
-import mihon.icons.materialsymbols.rounded.Cloud
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -239,37 +232,7 @@ object DownloadQueueScreen : Screen() {
             }
 
             Column(modifier = Modifier.padding(contentPadding)) {
-                if (thirdPartyDownloads.isNotEmpty()) {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-                        items(thirdPartyDownloads, key = ThirdPartyTransferTask::id) { task ->
-                            ListItem(
-                                leadingContent = {
-                                    Icon(MaterialSymbols.Rounded.Cloud, contentDescription = null)
-                                },
-                                headlineContent = { Text(task.chapterName) },
-                                supportingContent = {
-                                    Text(
-                                        "${stringResource(
-                                            MR.strings.xyoye_third_party_label,
-                                        )} · ${task.thirdPartySourceName ?: stringResource(
-                                            MR.strings.xyoye_waiting_source,
-                                        )}",
-                                    )
-                                },
-                                trailingContent = {
-                                    if (task.progressTotal > 0L) {
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                task.progressCurrent.toFloat() / task.progressTotal.toFloat()
-                                            },
-                                            modifier = Modifier.fillMaxWidth(0.22f),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
+                ThirdPartyDownloadQueueSection(thirdPartyDownloads)
                 if (downloadList.isNotEmpty()) {
                     DownloadQueueList(
                         sections = downloadList,

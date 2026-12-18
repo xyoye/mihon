@@ -29,6 +29,8 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 
 - Consolidate third-party transfer queue state writes so cancellation and progress callbacks cannot overwrite each other; remove development-only legacy scan-cache migration and cache-only entry compatibility, and add localized source diagnostics, indeterminate progress for transfers without totals, and retained cache cover snapshots.
 
+- Consolidate upstream integration points for third-party content sources and reader cache; release failed loaders and stop source fallback when initial chapter opening is cancelled so other sources are not tried after exit.
+
 ### Added and improved
 
 - Protect WebDAV passwords with Android Keystore; never write them to ordinary preferences or logs.

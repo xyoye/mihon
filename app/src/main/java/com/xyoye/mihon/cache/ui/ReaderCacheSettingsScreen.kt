@@ -37,7 +37,6 @@ import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.BaseSliderItem
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -337,7 +336,7 @@ private fun ReaderCacheSizeSlider(
         abs(CACHE_SIZE_OPTIONS_BYTES[index] - currentBytes)
     } ?: 0
     var index by remember(currentIndex, resetToken) { mutableIntStateOf(currentIndex) }
-    BaseSliderItem(
+    ReaderCacheSliderItem(
         value = index,
         valueRange = 0..CACHE_SIZE_OPTIONS_BYTES.lastIndex,
         title = stringResource(MR.strings.xyoye_reader_cache_size),
@@ -367,7 +366,7 @@ private fun ReaderCacheRetentionSlider(
         abs(CACHE_RETENTION_OPTIONS_DAYS[index] - currentDays)
     } ?: 0
     var index by remember(currentIndex) { mutableIntStateOf(currentIndex) }
-    BaseSliderItem(
+    ReaderCacheSliderItem(
         value = index,
         valueRange = 0..CACHE_RETENTION_OPTIONS_DAYS.lastIndex,
         title = stringResource(MR.strings.xyoye_reader_cache_retention),
