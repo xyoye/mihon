@@ -160,6 +160,64 @@ class ThirdPartyMangaScannerTest {
         snapshot.matchedChapterIds shouldBe setOf(47L)
     }
 
+    /**
+     * When uploading is completed during network scanning, the scan return value and cache contain new chapters.
+     */
+    @Test
+    fun returnsMergedSnapshotWhenUploadCompletesDuringScan() = runTest {
+        val fixture = createFixture()
+        val key = thirdPartyMangaScanCacheKey(fixture.config, "Mihon", "十罪")
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } coAnswers {
+            fixture.cache.recordResource(key, "第48话.cbz", null)
+            listOf(resource("第47话.cbz", contentLength = 1024L))
+        }
+        val result = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+        result.matchedChapterIds shouldBe setOf(47L, 48L)
+        fixture.scanner.getCachedSnapshot(fixture.manga, fixture.chapters, fixture.source).matchedChapterIds shouldBe
+            result.matchedChapterIds
+    }
+
+    /**
+     * If the scan fails, it must also return the upload that was just registered during the request period and cannot be returned to the empty pre-scan cache.
+     */
+    @Test
+    fun includesConcurrentUploadEvenWhenScanFails() = runTest {
+        val fixture = createFixture()
+        val key = thirdPartyMangaScanCacheKey(fixture.config, "Mihon", "十罪")
+        coEvery { fixture.webDavClient.propFind(any(), any(), any()) } coAnswers {
+            fixture.cache.recordResource(key, "第48话.cbz", null)
+            throw WebDavException.Network(IOException("offline"))
+        }
+        val result = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source)
+        result.matchedChapterIds shouldBe setOf(48L)
+        result.failedSourceIds shouldBe setOf(fixture.config.id)
+    }
+
+    /**
+     * Keeps a matching cache after the failure of the current source, while the health source continues to scan and the next round resumes.
+     */
+    @Test
+    fun boundsFailedSourceRequestsWithoutLosingCachedMatches() = runTest {
+        val fixture = createFixture()
+        val healthy = fixture.config.copy(id = "healthy")
+        fixture.preferences.settings.set(ThirdPartySourceSettings(instances = listOf(fixture.config, healthy)))
+        fixture.cache.recordResource(thirdPartyMangaScanCacheKey(fixture.config, "Mihon", "十罪"), "第47话.cbz", null)
+        coEvery { fixture.webDavClient.propFind(fixture.config, any(), any()) } throws
+            WebDavException.Network(IOException("offline"))
+        coEvery { fixture.webDavClient.propFind(healthy, any(), any()) } returns
+            listOf(resource("第48话.cbz", contentLength = 1024L))
+        val session = ThirdPartyScanSession()
+        repeat(5) {
+            val snapshot = fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source, session)
+            snapshot.matchedChapterIds shouldBe setOf(47L, 48L)
+            snapshot.failedSourceIds shouldBe setOf(fixture.config.id)
+        }
+        coVerify(exactly = 2) { fixture.webDavClient.propFind(fixture.config, any(), any()) }
+        coVerify(exactly = 5) { fixture.webDavClient.propFind(healthy, any(), any()) }
+        fixture.scanner.scan(fixture.manga, fixture.chapters, fixture.source, ThirdPartyScanSession())
+        coVerify(exactly = 3) { fixture.webDavClient.propFind(fixture.config, any(), any()) }
+    }
+
     /** Creates a test environment that contains an instance to enable WebDAV and four chapters. */
     private fun createFixture(
         downloadFromThirdParty: Boolean = true,
@@ -204,18 +262,19 @@ class ThirdPartyMangaScannerTest {
         val indexStore = mockk<ThirdPartyMangaIndexStore> {
             coEvery { loadOrEmpty(any(), any(), any()) } returns ThirdPartyMangaIndex()
         }
+        val cache = ThirdPartyMangaScanCacheStore(
+            context = mockk<Context> { every { cacheDir } returns temporaryDirectory },
+            json = json,
+        )
         val scanner = ThirdPartyMangaScanner(
             preferences = preferences,
-            cacheStore = ThirdPartyMangaScanCacheStore(
-                context = mockk<Context> { every { cacheDir } returns temporaryDirectory },
-                json = json,
-            ),
+            cacheStore = cache,
             downloadProvider = downloadProvider,
             chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
             webDavClient = webDavClient,
         )
-        return Fixture(scanner, webDavClient, config, manga, chapters, source)
+        return Fixture(scanner, webDavClient, config, manga, chapters, source, cache, preferences)
     }
 
     /** Creates WebDAV directory entries. */
@@ -251,5 +310,9 @@ class ThirdPartyMangaScannerTest {
         val chapters: List<Chapter>,
         // Test the plugin source.
         val source: Source,
+        // A real cache of upload confirmations can be registered and sent.
+        val cache: ThirdPartyMangaScanCacheStore,
+        // Used to verify failure segregation from different sources.
+        val preferences: ThirdPartySourcePreferences,
     )
 }

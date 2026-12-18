@@ -2,6 +2,7 @@ package com.xyoye.mihon.manga
 
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaSyncCoverage
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
 import com.xyoye.mihon.thirdparty.content.reconcileConfirmedMatches
 import com.xyoye.mihon.thirdparty.content.withMatchedChapter
@@ -19,7 +20,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -108,13 +111,29 @@ class MangaThirdPartyCoordinator(
         }
         .distinctUntilChanged()
 
+    // Recalculate coverage only from chapter IDs and matches, not from every upload byte update.
+    private val scanWithCoverage = combine(
+        effectiveThirdPartyScanSnapshot,
+        flow { emitAll(getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = false)) }
+            .map { (_, chapters) -> chapters.mapTo(HashSet()) { it.id } }
+            .distinctUntilChanged(),
+    ) { scan, chapterIds ->
+        scan to ThirdPartyMangaSyncCoverage.from(chapterIds, scan.matchedChapterIds)
+    }
+
     // Expose one third-party state object to the detail UI.
     val uiState = combine(
-        effectiveThirdPartyScanSnapshot,
+        scanWithCoverage,
         thirdPartySourceRefreshState,
         thirdPartyUploadUiState,
-    ) { scan, refresh, upload ->
-        ThirdPartyMangaUiState(scan, refresh, upload.syncingChapterIds, upload.progressByChapterId)
+    ) { (scan, coverage), refresh, upload ->
+        ThirdPartyMangaUiState(
+            scan = scan,
+            refresh = refresh,
+            syncingChapterIds = upload.syncingChapterIds,
+            progressByChapterId = upload.progressByChapterId,
+            syncCoverage = coverage,
+        )
     }
 
     init {
@@ -259,7 +278,8 @@ class MangaThirdPartyCoordinator(
     /** Updates the third-party source scan status based on the latest chapter list in the database. */
     private suspend fun refreshThirdPartySourcesNow() {
         try {
-            val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true).first()
+            // Match the same complete chapter list used by the library, independent of scanlator filtering in the UI.
+            val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = false).first()
             val source = sourceManager.getOrStub(manga.source)
             val cached = withContext(Dispatchers.IO) {
                 thirdPartyMangaScanner.getCachedSnapshot(manga, chapters, source)

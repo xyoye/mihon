@@ -50,6 +50,7 @@ class WebDavChapterSyncer(
     private val chapterMatcher: ThirdPartyChapterMatcher,
     private val indexStore: ThirdPartyMangaIndexStore,
     private val webDavClient: WebDavClient,
+    private val scanCache: ThirdPartyMangaScanCacheStore,
 ) {
     /**
      * Synchronizes a chapter to the specified third-party instance and skips existing equivalent content by default.
@@ -126,6 +127,7 @@ class WebDavChapterSyncer(
             if (!existing.isDirectory && (existing.contentLength ?: 0L) <= 0L) {
                 return ChapterSyncResult.Failed("invalid_existing_content")
             }
+            rememberRemoteChapter(config, sourceDir, mangaDir, manga, chapter, destinationName)
             if (!migrateToLocalAfterSuccess) {
                 return ChapterSyncResult.Skipped
             }
@@ -166,6 +168,7 @@ class WebDavChapterSyncer(
                 if ((remote.contentLength ?: 0L) <= 0L) {
                     return ChapterSyncResult.Failed("invalid_existing_content")
                 }
+                rememberRemoteChapter(config, sourceDir, mangaDir, manga, chapter, destinationName)
                 if (migrateToLocalAfterSuccess) {
                     publishLocalDownload(archive, manga, chapter, source)
                     return ChapterSyncResult.Success
@@ -179,6 +182,7 @@ class WebDavChapterSyncer(
             if ((published.contentLength ?: 0L) <= 0L) {
                 return ChapterSyncResult.Failed("invalid_published_content")
             }
+            rememberRemoteChapter(config, sourceDir, mangaDir, manga, chapter, destinationName)
             if (migrateToLocalAfterSuccess) {
                 publishLocalDownload(archive, manga, chapter, source)
             }
@@ -201,6 +205,35 @@ class WebDavChapterSyncer(
             runCatching { webDavClient.delete(config, staging) }
             archive.delete()
         }
+    }
+
+    /**
+     * Records a verified remote chapter in the local match cache so the library updates without reopening details.
+     *
+     * @param config Immutable instance configuration captured for this upload.
+     * @param sourceDir Plugin source directory name.
+     * @param mangaDir Manga directory name.
+     * @param manga Manga information.
+     * @param chapter Chapter information.
+     * @param resourceName Confirmed remote resource name.
+     */
+    private suspend fun rememberRemoteChapter(
+        config: com.xyoye.mihon.thirdparty.model.ThirdPartySourceConfig,
+        sourceDir: String,
+        mangaDir: String,
+        manga: Manga,
+        chapter: Chapter,
+        resourceName: String,
+    ) {
+        val entry = chapterMatcher.createSemanticKey(manga.title, chapter)?.let { key ->
+            ThirdPartyChapterIndexEntry(
+                key = key,
+                resourceName = resourceName,
+                aliases = chapterMatcher.createIndexAliases(chapter) + resourceName,
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+        }
+        scanCache.recordResource(thirdPartyMangaScanCacheKey(config, sourceDir, mangaDir), resourceName, entry)
     }
 
     /**

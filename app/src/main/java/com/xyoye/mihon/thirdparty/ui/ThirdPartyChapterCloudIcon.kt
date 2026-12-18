@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaSyncCoverage
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
 import eu.kanade.presentation.components.DropdownMenu
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -132,13 +133,15 @@ fun ThirdPartyChapterCloudIcon(
 /**
  * Displays the title-bar third-party refresh action with refresh, cancel, and retry semantics derived from state.
  *
- * @param state Current icon state.
+ * @param state Current refresh state.
+ * @param coverage Synchronization coverage of current manga chapters.
  * @param onClick Refresh or cancellation action.
  * @param modifier Layout modifier.
  */
 @Composable
 fun ThirdPartySourceRefreshAction(
     state: ThirdPartySourceRefreshState,
+    coverage: ThirdPartyMangaSyncCoverage,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -162,8 +165,9 @@ fun ThirdPartySourceRefreshAction(
         modifier = modifier,
     ) {
         IconButton(onClick = onClick) {
-            ThirdPartyCloudStatusIcon(
-                state = state,
+            ThirdPartyMangaCloudIcon(
+                coverage = coverage,
+                refresh = state,
                 modifier = Modifier.semantics {
                     contentDescription = description
                 },
@@ -173,28 +177,60 @@ fun ThirdPartySourceRefreshAction(
 }
 
 /**
+ * Draws the shared manga-level cloud icon, showing chapter coverage when idle and refresh feedback while active or failed.
+ *
+ * @param coverage Current manga chapter synchronization coverage.
+ * @param refresh Current directory-refresh state; the default is used when the library has no refresh action.
+ * @param modifier Layout modifier.
+ * @param compact Whether to use compact library-badge dimensions; details and chapter actions keep their standard size.
+ */
+@Composable
+internal fun ThirdPartyMangaCloudIcon(
+    coverage: ThirdPartyMangaSyncCoverage,
+    refresh: ThirdPartySourceRefreshState = ThirdPartySourceRefreshState.NOT_REFRESHED,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val visual = ThirdPartyMangaCloudState.from(coverage, refresh)
+    ThirdPartyCloudStatusIcon(
+        state = visual.icon,
+        progress = visual.progress,
+        scale = if (compact) 0.6f else 1f,
+        modifier = if (visual.icon == ThirdPartySourceRefreshState.NOT_REFRESHED) {
+            // Unmatched chapter rows use the low-emphasis style.
+            modifier.secondaryItemAlpha()
+        } else {
+            // Progress, completion, and refresh feedback retain their emphasized colors.
+            modifier
+        },
+    )
+}
+
+/**
  * Draws a third-party cloud icon with an optional loading, failure, or completion badge.
  *
  * @param state Current icon state.
  * @param progress Progress value, or null for indeterminate animation.
  * @param modifier Layout modifier.
+ * @param scale Shared icon and badge scale; compact library badges retain spacing around the circular background.
  */
 @Composable
 private fun ThirdPartyCloudStatusIcon(
     state: ThirdPartySourceRefreshState,
     progress: Float? = null,
     modifier: Modifier = Modifier,
+    scale: Float = 1f,
 ) {
     val colors = MaterialTheme.colorScheme
     val animatedProgress by animateFloatAsState(
         targetValue = progress?.coerceIn(0f, 1f) ?: 0f,
         label = "thirdPartySyncProgress",
     )
-    Box(modifier.size(width = 25.dp, height = 24.dp)) {
+    Box(modifier.size(width = 25.dp * scale, height = 24.dp * scale)) {
         Icon(
             imageVector = MaterialSymbols.Rounded.Cloud,
             contentDescription = null,
-            modifier = Modifier.align(Alignment.TopStart).size(22.dp),
+            modifier = Modifier.align(Alignment.TopStart).size(22.dp * scale),
             tint = colors.onSurfaceVariant,
         )
         if (state != ThirdPartySourceRefreshState.NOT_REFRESHED) {
@@ -213,9 +249,9 @@ private fun ThirdPartyCloudStatusIcon(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(14.dp)
+                    .size(14.dp * scale)
                     .background(badgeBackground, CircleShape)
-                    .border(1.dp, colors.surface, CircleShape),
+                    .border(1.dp * scale, colors.surface, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 when (state) {
@@ -223,30 +259,30 @@ private fun ThirdPartyCloudStatusIcon(
                         // Queued work has no measurable progress, so keep the loading badge indeterminate.
                         if (progress == null) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(9.dp),
+                                modifier = Modifier.size(9.dp * scale),
                                 color = badgeTint,
-                                strokeWidth = 1.5.dp,
+                                strokeWidth = 1.5.dp * scale,
                             )
                         } else {
                             CircularProgressIndicator(
                                 progress = { animatedProgress },
-                                modifier = Modifier.size(9.dp),
+                                modifier = Modifier.size(9.dp * scale),
                                 color = badgeTint,
                                 trackColor = badgeTint.copy(alpha = 0f),
-                                strokeWidth = 1.5.dp,
+                                strokeWidth = 1.5.dp * scale,
                             )
                         }
                     }
                     ThirdPartySourceRefreshState.FAILED -> Icon(
                         imageVector = MaterialSymbols.Rounded.Error,
                         contentDescription = null,
-                        modifier = Modifier.size(11.dp),
+                        modifier = Modifier.size(11.dp * scale),
                         tint = badgeTint,
                     )
                     ThirdPartySourceRefreshState.COMPLETE -> Icon(
                         imageVector = MaterialSymbols.Rounded.Check,
                         contentDescription = null,
-                        modifier = Modifier.size(11.dp),
+                        modifier = Modifier.size(11.dp * scale),
                         tint = badgeTint,
                     )
                     ThirdPartySourceRefreshState.NOT_REFRESHED -> Unit

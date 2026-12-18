@@ -51,38 +51,73 @@ class ThirdPartyMangaScanner(
     }
 
     /**
+     * Reads cached resources for enabled instances so library projection can skip manga with no remote records or changes.
+     *
+     * @param manga Manga information.
+     * @param source Plugin source.
+     * @return Cached resources grouped by enabled-instance key.
+     */
+    fun getCachedEntries(manga: Manga, source: Source): Map<String, ThirdPartyMangaScanCacheEntry> {
+        val context = createContext(manga, source)
+        return cacheStore.getEntries(context.cacheKeys)
+    }
+
+    /**
+     * Creates the directory keys used to map library manga and recalculate only changed content.
+     *
+     * @param manga Manga information.
+     * @param source Plugin source.
+     * @return Stable cache keys for currently enabled instances.
+     */
+    fun getCacheKeys(manga: Manga, source: Source): Set<String> = createContext(manga, source).cacheKeys
+
+    /**
+     * Batches disk writes during a full-library scan while publishing directory state to observers immediately.
+     *
+     * @param block The full library scanning task for the current cycle.
+     */
+    suspend fun withBatchedCacheUpdates(block: suspend () -> Unit) = cacheStore.withBatchedPersistence(block)
+
+    /**
      * Scans every enabled instance, listing each manga directory once.
      *
      * @param manga Manga information.
      * @param chapters List of current chapters.
      * @param source Plugin source.
+     * @param session Optional full-library session that suppresses repeated requests to a failing source.
      * @return Snapshot after merging new results with retained cache for failed instances.
      */
     suspend fun scan(
         manga: Manga,
         chapters: List<Chapter>,
         source: Source,
+        session: ThirdPartyScanSession? = null,
     ): ThirdPartyMangaScanSnapshot = supervisorScope {
         val context = createContext(manga, source)
         if (context.instances.isEmpty()) {
             return@supervisorScope ThirdPartyMangaScanSnapshot()
         }
 
-        val oldEntries = cacheStore.getEntries(context.cacheKeys)
+        val baseline = cacheStore.getEntries(context.cacheKeys)
         val scannedAtMillis = System.currentTimeMillis()
         val results = context.instances.map { config ->
             async {
-                config.id to scanInstance(config, context, scannedAtMillis)
+                val result = if (session == null) {
+                    // A standalone detail scan retries independently and does not inherit full-library failure limits.
+                    scanInstance(config, context, scannedAtMillis)
+                } else {
+                    // Retain cached results after the session stops requests to a failed instance.
+                    session.request(config) { scanInstance(config, context, scannedAtMillis) }
+                }
+                config.id to result
             }
         }.awaitAll()
         val successfulEntries = results.mapNotNull { (_, result) -> result.getOrNull() }
         val failedSourceIds = results.mapNotNullTo(HashSet()) { (sourceId, result) ->
             sourceId.takeIf { result.isFailure }
         }
-        cacheStore.merge(successfulEntries)
-
-        // Preserve an instance's old cache after scan failure; replace it with the complete directory result after success.
-        val mergedEntries = oldEntries + successfulEntries.associateBy(ThirdPartyMangaScanCacheEntry::key)
+        // Read the merged snapshot under lock so it includes upload confirmations and retained failed-instance cache.
+        val mergedEntries = cacheStore.merge(successfulEntries, context.cacheKeys, baseline)
         createSnapshot(
             context = context,
             chapters = chapters,
@@ -130,9 +165,7 @@ class ThirdPartyMangaScanner(
         val sourceDir = downloadProvider.getSourceDirName(source)
         val mangaDir = downloadProvider.getMangaDirName(manga.title)
         val cacheKeyBySourceId = instances.associate { config ->
-            config.id to Hash.sha256(
-                listOf(config.id, config.baseUrl.trimEnd('/'), config.username, sourceDir, mangaDir).joinToString("\n"),
-            )
+            config.id to thirdPartyMangaScanCacheKey(config, sourceDir, mangaDir)
         }
         return ScanContext(instances, manga.title, sourceDir, mangaDir, cacheKeyBySourceId)
     }
@@ -187,4 +220,18 @@ class ThirdPartyMangaScanner(
         // Cache keys for all instances currently enabled for the manga.
         val cacheKeys = cacheKeyBySourceId.values.toSet()
     }
+}
+
+/**
+ * Generates the stable key shared by scans and upload confirmations; connection or directory changes naturally invalidate old matches.
+ *
+ * @param config Third-party instance configuration.
+ * @param sourceDir Plugin-source directory name.
+ * @param mangaDir Manga directory name.
+ * @return Stable cache key that contains no plaintext connection details.
+ */
+internal fun thirdPartyMangaScanCacheKey(config: ThirdPartySourceConfig, sourceDir: String, mangaDir: String): String {
+    return Hash.sha256(
+        listOf(config.id, config.baseUrl.trimEnd('/'), config.username, sourceDir, mangaDir).joinToString("\n"),
+    )
 }

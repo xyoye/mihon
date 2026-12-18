@@ -6,6 +6,10 @@ import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xyoye.mihon.library.LibrarySyncCoordinator
+import com.xyoye.mihon.library.LibrarySyncFilters
+import com.xyoye.mihon.library.LibrarySyncPreferences
+import com.xyoye.mihon.library.LibrarySyncRefresher
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -27,6 +31,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
@@ -54,6 +60,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
 import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -98,9 +105,29 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
+    private val librarySyncCoordinator: LibrarySyncCoordinator,
+    private val librarySyncPreferences: LibrarySyncPreferences,
+    private val librarySyncRefresher: LibrarySyncRefresher,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
+
+    /**
+     * Refreshes third-party cloud state for the complete library, independent of category, search, and filters.
+     */
+    fun refreshLibrarySync() {
+        viewModelScope.launch {
+            try {
+                librarySyncRefresher.refresh()
+            } catch (error: CancellationException) {
+                // ViewModel destruction cancels this refresh; cancellation is not a user-visible failure.
+                throw error
+            } catch (error: Exception) {
+                // Preserve previous badges after preparation failure and retry on the next library entry.
+                logcat(LogPriority.WARN, error) { "Failed to refresh library sync states" }
+            }
+        }
+    }
 
     private val searchQuery = MutableStateFlow<String?>(null)
 
@@ -130,7 +157,7 @@ class LibraryViewModel(
             prefs.filterIntervalCustom,
             *trackFilters.values.toTypedArray(),
         )
-            .any { it != TriState.DISABLED }
+            .any { it != TriState.DISABLED } || prefs.syncFilters.isActive
     }
         .distinctUntilChanged()
 
@@ -283,7 +310,8 @@ class LibraryViewModel(
                 filterFnBookmarked(it) &&
                 filterFnCompleted(it) &&
                 filterFnIntervalCustom(it) &&
-                filterFnTracking(it)
+                filterFnTracking(it) &&
+                preferences.syncFilters.matches(it.syncState)
         }
     }
 
@@ -396,6 +424,7 @@ class LibraryViewModel(
             libraryPreferences.filterBookmarked.changes(),
             libraryPreferences.filterCompleted.changes(),
             libraryPreferences.filterIntervalCustom.changes(),
+            librarySyncPreferences.filters,
         ) {
             ItemPreferences(
                 downloadBadge = it[0] as Boolean,
@@ -410,6 +439,7 @@ class LibraryViewModel(
                 filterBookmarked = it[9] as TriState,
                 filterCompleted = it[10] as TriState,
                 filterIntervalCustom = it[11] as TriState,
+                syncFilters = it[12] as LibrarySyncFilters,
             )
         }
     }
@@ -458,7 +488,7 @@ class LibraryViewModel(
                     ),
                 )
             }
-        }
+        }.let(librarySyncCoordinator::decorate)
     }
 
     /**
@@ -773,6 +803,8 @@ class LibraryViewModel(
         val filterBookmarked: TriState,
         val filterCompleted: TriState,
         val filterIntervalCustom: TriState,
+        // Apply Fork synchronization state alongside upstream filters to preserve category and count behavior.
+        val syncFilters: LibrarySyncFilters,
     )
 
     @Immutable

@@ -1275,4 +1275,9 @@
     <string name="xyoye_upstream_base">Upstream base</string>
     <string name="xyoye_based_on_mihon">Based on Mihon %s</string>
     <string name="xyoye_upstream_privacy_policy">Upstream privacy policy</string>
+    <string name="xyoye_library_sync_status">Third-party sync</string>
+    <string name="xyoye_library_not_synced">Not synced</string>
+    <string name="xyoye_library_partially_synced">Partially synced</string>
+    <string name="xyoye_library_fully_synced">Fully synced</string>
+    <string name="xyoye_library_show_sync_badge">Sync status badges</string>
 </resources>

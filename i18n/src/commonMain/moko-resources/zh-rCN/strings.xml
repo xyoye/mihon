@@ -1142,4 +1142,9 @@
     <string name="xyoye_upstream_base">上游基线</string>
     <string name="xyoye_based_on_mihon">基于 Mihon %s</string>
     <string name="xyoye_upstream_privacy_policy">上游隐私政策</string>
+    <string name="xyoye_library_sync_status">第三方同步</string>
+    <string name="xyoye_library_not_synced">未同步</string>
+    <string name="xyoye_library_partially_synced">部分同步</string>
+    <string name="xyoye_library_fully_synced">全部已同步</string>
+    <string name="xyoye_library_show_sync_badge">同步状态角标</string>
 </resources>

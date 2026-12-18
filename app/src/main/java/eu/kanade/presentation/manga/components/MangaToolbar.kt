@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaSyncCoverage
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
 import com.xyoye.mihon.thirdparty.ui.ThirdPartySourceRefreshAction
 import eu.kanade.presentation.components.AppBar
@@ -35,6 +36,7 @@ fun MangaToolbar(
     onClickFilter: () -> Unit,
     onClickShare: (() -> Unit)?,
     thirdPartySourceRefreshState: ThirdPartySourceRefreshState,
+    thirdPartySyncCoverage: ThirdPartyMangaSyncCoverage,
     onClickThirdPartyRefresh: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
     onClickEditCategory: (() -> Unit)?,
@@ -81,6 +83,7 @@ fun MangaToolbar(
             if (!isActionMode && onClickThirdPartyRefresh != null) {
                 ThirdPartySourceRefreshAction(
                     state = thirdPartySourceRefreshState,
+                    coverage = thirdPartySyncCoverage,
                     onClick = onClickThirdPartyRefresh,
                 )
             }

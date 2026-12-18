@@ -306,6 +306,7 @@ class WebDavChapterSyncerTest {
             chapterMatcher = ThirdPartyChapterMatcher(ChapterIdentityResolver(downloadProvider)),
             indexStore = indexStore,
             webDavClient = webDavClient,
+            scanCache = ThirdPartyMangaScanCacheStore(context, Json { ignoreUnknownKeys = true }),
         )
         return Fixture(
             syncer = syncer,

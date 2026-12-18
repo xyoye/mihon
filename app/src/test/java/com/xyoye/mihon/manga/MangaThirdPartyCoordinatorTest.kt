@@ -3,7 +3,9 @@ package com.xyoye.mihon.manga
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanner
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferDirection
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferManager
+import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
 import eu.kanade.tachiyomi.source.Source
 import io.kotest.matchers.shouldBe
@@ -19,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
@@ -62,7 +65,9 @@ class MangaThirdPartyCoordinatorTest {
             coordinator.uiState.first().refresh shouldBe ThirdPartySourceRefreshState.REFRESHING
             secondResult.complete(ThirdPartyMangaScanSnapshot(hasEnabledSources = true, matchedChapterIds = setOf(9)))
             val result = withTimeout(5_000) {
-                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.COMPLETE }
+                coordinator.uiState.first {
+                    it.refresh == ThirdPartySourceRefreshState.COMPLETE && 9L in it.scan.matchedChapterIds
+                }
             }
             result.scan.matchedChapterIds shouldBe setOf(9L)
         } finally {
@@ -86,9 +91,55 @@ class MangaThirdPartyCoordinatorTest {
             val coordinator = coordinator(scope, scanner)
             coordinator.refreshThirdPartySources()
             val result = withTimeout(5_000) {
-                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.FAILED }
+                coordinator.uiState.first {
+                    it.refresh == ThirdPartySourceRefreshState.FAILED && 9L in it.scan.matchedChapterIds
+                }
             }
             result.scan.matchedChapterIds shouldBe setOf(9L)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Upload completion and chapter-list changes must both update title-bar coverage using only current chapters in the numerator.
+     */
+    @Test
+    fun updatesCoverageAfterUploadAndChapterListChanges(): Unit = runBlocking {
+        val scanner = mockk<ThirdPartyMangaScanner>()
+        every { scanner.getCachedSnapshot(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot()
+        coEvery { scanner.scan(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot(
+            hasEnabledSources = true,
+            matchedChapterIds = setOf(9L, 99L),
+        )
+        val chapterIds = MutableStateFlow(setOf(9L, 10L, 11L, 12L))
+        val task = ThirdPartyTransferTask(
+            direction = ThirdPartyTransferDirection.UPLOAD,
+            mangaId = 1L,
+            mangaTitle = "漫画",
+            chapterId = 10L,
+            chapterName = "第10话",
+            thirdPartySourceId = "dav",
+        )
+        val tasks = MutableStateFlow(listOf(task))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val coordinator = coordinator(scope, scanner, chapterIds, tasks)
+            coordinator.refreshThirdPartySources()
+            val scanned = withTimeout(5_000) {
+                coordinator.uiState.first {
+                    it.refresh == ThirdPartySourceRefreshState.COMPLETE && it.syncCoverage.syncedChapters == 1
+                }
+            }
+            scanned.syncCoverage.progress shouldBe 0.25f
+
+            tasks.value = listOf(task.copy(state = ThirdPartyTransferState.COMPLETED))
+            val uploaded = withTimeout(5_000) { coordinator.uiState.first { it.syncCoverage.syncedChapters == 2 } }
+            uploaded.syncCoverage.progress shouldBe 0.5f
+
+            chapterIds.value += 13L
+            val updated = withTimeout(5_000) { coordinator.uiState.first { it.syncCoverage.totalChapters == 5 } }
+            updated.syncCoverage.progress shouldBe 0.4f
         } finally {
             scope.cancel()
         }
@@ -99,16 +150,25 @@ class MangaThirdPartyCoordinatorTest {
      *
      * @param scope Test Life Cycle.
      * @param scanner Controllable Scanning Service.
+     * @param chapterIds The current manga full chapter identity is independent of the page filter.
+     * @param tasks Controllable Transfer Tray.
      * @return Test Concoder.
      */
-    private fun coordinator(scope: CoroutineScope, scanner: ThirdPartyMangaScanner): MangaThirdPartyCoordinator {
+    private fun coordinator(
+        scope: CoroutineScope,
+        scanner: ThirdPartyMangaScanner,
+        chapterIds: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
+        tasks: MutableStateFlow<List<ThirdPartyTransferTask>> = MutableStateFlow(emptyList()),
+    ): MangaThirdPartyCoordinator {
         val manga = Manga.create().copy(id = 1L, source = 2L)
         val getManga = mockk<GetMangaWithChapters>()
-        coEvery { getManga.subscribe(1L, true) } returns flowOf(manga to emptyList<Chapter>())
+        coEvery { getManga.subscribe(1L, false) } returns chapterIds.map { ids ->
+            manga to ids.map { Chapter.create().copy(id = it) }
+        }
         val sources = mockk<SourceManager>()
         coEvery { sources.getOrStub(2L) } returns mockk<Source>()
         val transfers = mockk<ThirdPartyTransferManager>()
-        every { transfers.tasks } returns MutableStateFlow(emptyList<ThirdPartyTransferTask>())
+        every { transfers.tasks } returns tasks
         return MangaThirdPartyCoordinator(1L, scope, getManga, sources, scanner, transfers)
     }
 }

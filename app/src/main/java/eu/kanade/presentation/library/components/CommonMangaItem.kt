@@ -338,6 +338,8 @@ fun MangaListItem(
     isSelected: Boolean = false,
     coverAlpha: Float = 1f,
     onClickContinueReading: (() -> Unit)? = null,
+    // Optional cover badge for the library; other call sites keep their original layout.
+    coverBadgeEnd: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -350,12 +352,20 @@ fun MangaListItem(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MangaCover.Square(
-            modifier = Modifier
-                .fillMaxHeight()
-                .alpha(coverAlpha),
-            data = coverData,
-        )
+        Box {
+            MangaCover.Square(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .alpha(coverAlpha),
+                data = coverData,
+            )
+            // Keep the synchronization badge anchored to the cover's top-right corner regardless of text layout.
+            if (coverBadgeEnd != null) {
+                BadgeGroup(modifier = Modifier.align(Alignment.TopEnd)) {
+                    coverBadgeEnd()
+                }
+            }
+        }
         Text(
             text = title,
             modifier = Modifier

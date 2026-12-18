@@ -119,18 +119,9 @@ connect Fork behavior:
 | Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
 | `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure, retain map leases for existing streams, and serialize reads and closes on one native handle. |
 
-| Upstream integration point | Fork implementation | Boundary constraints |
-| --- | --- | --- |
-| `MangaViewModel` | `MangaThirdPartyCoordinator` | Scans, upload confirmation state, and download projections belong to the coordinator, whose scope ends with the detail screen. |
-| Manga detail phone and large-screen layouts and chapter rows | `ThirdPartyMangaUiState`, `ThirdPartyMangaActions`, `ThirdPartyChapterUi` | Use shared state and action objects; keep synchronization and diagnostic dialogs in the Fork package. |
-| `ReaderActivity`, `ReaderViewModel`, `ChapterLoader` | `ReaderSourceRequest`, `ReaderContentBridge`, `CachedReaderSession` | Carry source constraints through the reader session; the default entry may fall back after initial-open failure, explicit sources never switch silently, and cancellation never triggers fallback. |
-| Pager and webtoon holders | `ReaderPageLoadBridge` | Share task cancellation and cache observation; decode only committed off-screen pages and prioritize remote reads from the visible page. |
-| Upstream `ChapterCache` | `ReaderCacheAccess` | Keep the upstream class as the existing call entry while the cache protocol and implementation remain in the Fork package. |
-| Download queue | `ThirdPartyDownloadQueueProjection`, `ThirdPartyDownloadQueueSection` | Project only unfinished third-party downloads; the independent transfer screen continues to manage uploads and complete records. |
-| More, Settings, and settings routes | `ForkSettingsEntry` | Centralize entry names, icons, and destinations while upstream still owns navigation lifecycle. |
-| Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
-| `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure while existing streams retain mapping leases; return leases only after native streams are released, and serialize reads and closes on the same handle. |
+Cache-only reading builds temporary manga and chapters from cache snapshots. It does not fill database metadata or write
+reading history. Do not add old development-version migration or copy complete upstream screens merely to remove an
+integration point.
 
 Application identity, versioning, and release signing are documented in [MihonX identity and release builds](mihonx-identity.md).
-
 The branch Android version and upstream preference migration baseline are maintained independently.

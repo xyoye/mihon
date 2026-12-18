@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.xyoye.mihon.library.LibrarySyncBadge
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
@@ -61,6 +62,7 @@ internal fun LibraryList(
                         sourceLanguage = libraryItem.badges.sourceLanguage,
                     )
                 },
+                coverBadgeEnd = { LibrarySyncBadge(libraryItem.badges.syncCoverage) },
                 onLongClick = { onLongClick(libraryItem.libraryManga) },
                 onClick = { onClick(libraryItem.libraryManga) },
                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {

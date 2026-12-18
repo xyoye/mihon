@@ -1,6 +1,7 @@
 package com.xyoye.mihon.manga
 
 import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaScanSnapshot
+import com.xyoye.mihon.thirdparty.content.ThirdPartyMangaSyncCoverage
 import com.xyoye.mihon.thirdparty.content.ThirdPartySourceRefreshState
 
 /**
@@ -17,4 +18,6 @@ data class ThirdPartyMangaUiState(
     val syncingChapterIds: Set<Long> = emptySet(),
     // Measurable Overall Synchronization Progress.
     val progressByChapterId: Map<Long, Float> = emptyMap(),
+    // The title bar uses coverage for all chapters, independent of unread, downloaded, or scanlator filters.
+    val syncCoverage: ThirdPartyMangaSyncCoverage = ThirdPartyMangaSyncCoverage.Empty,
 )

@@ -25,6 +25,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import com.xyoye.mihon.library.LibrarySyncRefreshEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
@@ -90,6 +91,11 @@ data object LibraryTab : Tab {
         val viewModel = metroViewModel<LibraryViewModel>()
         val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
+
+        LibrarySyncRefreshEffect(
+            active = LocalTabNavigator.current.current.key == key,
+            onRefresh = viewModel::refreshLibrarySync,
+        )
 
         val snackbarHostState = remember { SnackbarHostState() }
 

@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import com.xyoye.mihon.library.LibrarySyncDisplayItem
+import com.xyoye.mihon.library.LibrarySyncFilterItems
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
@@ -124,6 +126,8 @@ private fun ColumnScope.FilterPage(
             onClick = { viewModel.toggleFilter(LibraryPreferences::filterIntervalCustom) },
         )
     }
+
+    LibrarySyncFilterItems(viewModel.syncPreferences)
 
     val trackers by viewModel.trackersFlow.collectAsState()
     when (trackers.size) {
@@ -265,6 +269,7 @@ private fun ColumnScope.DisplayPage(
     }
 
     HeadingItem(MR.strings.overlay_header)
+    LibrarySyncDisplayItem(viewModel.syncPreferences)
     CheckboxItem(
         label = stringResource(MR.strings.action_display_download_badge),
         pref = viewModel.libraryPreferences.downloadBadge,
