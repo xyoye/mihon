@@ -31,6 +31,8 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 
 - Consolidate upstream integration points for third-party content sources and reader cache; release failed loaders and stop source fallback when initial chapter opening is cancelled so other sources are not tried after exit.
 
+- Fix a possible native crash when rapidly paging and exiting local archive reading: release archive mappings after the final read stream closes, serialize stream reads and closes, stop reads after cancellation, and handle buffer offsets and lengths correctly.
+
 ### Added and improved
 
 - Protect WebDAV passwords with Android Keystore; never write them to ordinary preferences or logs.

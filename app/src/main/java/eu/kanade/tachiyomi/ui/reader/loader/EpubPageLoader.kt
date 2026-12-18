@@ -21,7 +21,8 @@ internal class EpubPageLoader(private val reader: EpubReader) : PageLoader() {
     }
 
     override suspend fun loadPage(page: ReaderPage) {
-        check(!isRecycled)
+        // EPUB shares the archive mapping lifecycle, so delayed tasks must not load after cleanup.
+        if (isRecycled) return
     }
 
     override fun recycle() {

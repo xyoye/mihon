@@ -135,5 +135,6 @@ connect Fork behavior:
 | Download queue | `ThirdPartyDownloadQueueProjection`, `ThirdPartyDownloadQueueSection` | Project only unfinished third-party downloads; the independent transfer screen continues to manage uploads and complete records. |
 | More, Settings, and settings routes | `ForkSettingsEntry` | Centralize entry names, icons, and destinations while upstream still owns navigation lifecycle. |
 | Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
+| `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure while existing streams retain mapping leases; return leases only after native streams are released, and serialize reads and closes on the same handle. |
 
 Application identity, versioning, and release signing are documented in [MihonX identity and release builds](mihonx-identity.md).

@@ -53,5 +53,9 @@ migration logic.
 ## Later archive lifecycle finding
 
 At 16:08:01 on 2026/12/18, a local archive reader produced a native crash. The log showed a `libarchive`
+`archive_read_data` crash about five milliseconds after a webtoon exited and chapter cleanup started, recorded as `SIGSEGV`.
+Code inspection found that `ArchiveReader.close()` unmapped memory without waiting for open image streams, creating a read/cleanup
+race. The archive implementation matched the upstream baseline and was not reproduced proactively during the first investigation.
 
 Earlier smoke tests and JVM tests did not cover immediate exit during JNI archive reads, so those passing results do not validate
+this scenario. The independent fix and device JNI regression results are documented in [Archive lifecycle fix verification](archive-reader-lifecycle-fix.md).

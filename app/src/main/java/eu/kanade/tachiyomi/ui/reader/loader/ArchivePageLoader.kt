@@ -26,7 +26,8 @@ internal class ArchivePageLoader(private val reader: ArchiveReader) : PageLoader
     }
 
     override suspend fun loadPage(page: ReaderPage) {
-        check(!isRecycled)
+        // A queued page task may start after chapter cleanup; an invalidated task must stop immediately.
+        if (isRecycled) return
     }
 
     override fun recycle() {
