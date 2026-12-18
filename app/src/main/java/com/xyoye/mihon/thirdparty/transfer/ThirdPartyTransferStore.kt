@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 
 /**
  * @author xyoye1997@outlook.com
@@ -51,6 +52,9 @@ class ThirdPartyTransferStore(
         } catch (_: SerializationException) {
             emptyList()
         } catch (_: IllegalArgumentException) {
+            emptyList()
+        } catch (_: IOException) {
+            // The system may remove the queue file between process runs; start empty and allow later tasks to recreate it.
             emptyList()
         }
     }

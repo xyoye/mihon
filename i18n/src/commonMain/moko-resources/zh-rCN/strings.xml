@@ -1000,6 +1000,17 @@
     <string name="xyoye_diagnose">诊断</string>
     <string name="xyoye_open">打开</string>
     <string name="xyoye_source_available">可用</string>
+    <string name="xyoye_source_failure_not_found">未找到</string>
+    <string name="xyoye_source_failure_authentication">认证失败</string>
+    <string name="xyoye_source_failure_timeout">连接超时</string>
+    <string name="xyoye_source_failure_range_unsupported">不支持分段读取</string>
+    <string name="xyoye_source_failure_corrupted">内容损坏</string>
+    <string name="xyoye_source_failure_protocol">协议响应不受支持</string>
+    <string name="xyoye_source_failure_network">网络错误</string>
+    <string name="xyoye_source_failure_server">服务器错误</string>
+    <string name="xyoye_source_format_cbz">CBZ 压缩包</string>
+    <string name="xyoye_source_format_image_directory">图片目录</string>
+    <string name="xyoye_source_detail_disabled">来源已停用</string>
     <string name="xyoye_source_unavailable_detail">不可用：%s</string>
     <string name="xyoye_sync_to_source">同步到此处</string>
     <string name="xyoye_sync_success">章节同步成功</string>

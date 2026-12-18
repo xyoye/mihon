@@ -8,8 +8,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import tachiyomi.core.common.preference.Preference
-import tachiyomi.core.common.preference.PreferenceStore
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -25,7 +23,6 @@ import java.nio.file.StandardCopyOption
 @SingleIn(AppScope::class)
 class ThirdPartyMangaScanCacheStore(
     context: Context,
-    preferenceStore: PreferenceStore,
     private val json: Json,
 ) {
     // Serialize in-process updates so concurrent scans cannot overwrite one another.
@@ -36,14 +33,6 @@ class ThirdPartyMangaScanCacheStore(
 
     // Scan results are rebuildable and stay in the system cache directory outside backups.
     private val cacheFile = File(context.cacheDir, CACHE_FILE_NAME)
-
-    // Used only to migrate preference JSON saved by older versions into the file once.
-    private val legacyCache = preferenceStore.getObjectFromString(
-        key = Preference.appStateKey(CACHE_KEY),
-        defaultValue = ThirdPartyMangaScanCache(),
-        serializer = json::encodeToString,
-        deserializer = ::decodeCache,
-    )
 
     // Keep the latest scan result available to this process after a disk-write failure so the UI does not revert to stale state.
     @Volatile
@@ -78,7 +67,7 @@ class ThirdPartyMangaScanCacheStore(
     }
 
     /**
-     * Reads the current process snapshot and attempts legacy preference-cache migration when the file is absent.
+     * @return Immutable record snapshot for the current process.
      *
      * @return Usable scan cache.
      */
@@ -99,12 +88,7 @@ class ThirdPartyMangaScanCacheStore(
             return runCatching { decodeCache(cacheFile.readText()) }
                 .getOrDefault(ThirdPartyMangaScanCache())
         }
-        if (!legacyCache.isSet()) return ThirdPartyMangaScanCache()
-
-        val legacy = legacyCache.get()
-        // Delete legacy preferences only after successful file publication so a failed migration can retry on next startup.
-        if (persist(legacy)) legacyCache.delete()
-        return legacy
+        return ThirdPartyMangaScanCache()
     }
 
     /**
@@ -165,7 +149,6 @@ class ThirdPartyMangaScanCacheStore(
     }
 
     companion object {
-        private const val CACHE_KEY = "xyoye_third_party_manga_scan_cache"
         private const val CACHE_FILE_NAME = "xyoye_third_party_manga_scan_cache.json"
     }
 }

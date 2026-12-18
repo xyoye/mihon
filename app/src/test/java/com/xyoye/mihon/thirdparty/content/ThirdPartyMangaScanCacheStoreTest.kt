@@ -8,8 +8,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import tachiyomi.core.common.preference.InMemoryPreferenceStore
-import tachiyomi.core.common.preference.Preference
 import java.io.File
 
 /**
@@ -34,21 +32,6 @@ class ThirdPartyMangaScanCacheStoreTest {
         restored.getValue("entry-249") shouldBe entries.last()
     }
 
-    /** Verifies that a large scan result is fully persisted and can be read by a new store instance. */
-    @Test
-    fun migratesLegacyPreferenceCacheOnFirstRead() {
-        val legacyEntry = entry(47)
-        val legacyPreference = InMemoryPreferenceStore.InMemoryPreference(
-            key = Preference.appStateKey(LEGACY_CACHE_KEY),
-            data = ThirdPartyMangaScanCache(entries = listOf(legacyEntry)),
-            defaultValue = ThirdPartyMangaScanCache(),
-        )
-        val preferenceStore = InMemoryPreferenceStore(sequenceOf(legacyPreference))
-
-        createStore(preferenceStore).getEntries(setOf(legacyEntry.key))[legacyEntry.key] shouldBe legacyEntry
-        createStore().getEntries(setOf(legacyEntry.key))[legacyEntry.key] shouldBe legacyEntry
-    }
-
     /** Verifies that the current process can still read newly merged results when persistent storage is unavailable. */
     @Test
     fun retainsInMemorySnapshotWhenPersistenceFails() = runTest {
@@ -63,13 +46,12 @@ class ThirdPartyMangaScanCacheStoreTest {
 
     /** Creates a scanned cache using the specified cache directory and preferred storage. */
     private fun createStore(
-        preferenceStore: InMemoryPreferenceStore = InMemoryPreferenceStore(),
         cacheDirectory: File = temporaryDirectory,
     ): ThirdPartyMangaScanCacheStore {
         val context = mockk<Context> {
             every { cacheDir } returns cacheDirectory
         }
-        return ThirdPartyMangaScanCacheStore(context, preferenceStore, Json { ignoreUnknownKeys = true })
+        return ThirdPartyMangaScanCacheStore(context, Json { ignoreUnknownKeys = true })
     }
 
     /** Creates test records with stable keys and scan timestamps. */
@@ -79,9 +61,5 @@ class ThirdPartyMangaScanCacheStoreTest {
             resourceNames = setOf("第${index}话.cbz"),
             scannedAtMillis = index.toLong(),
         )
-    }
-
-    companion object {
-        private const val LEGACY_CACHE_KEY = "xyoye_third_party_manga_scan_cache"
     }
 }

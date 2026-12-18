@@ -132,11 +132,17 @@ private fun ThirdPartyTransferItem(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val fraction = if (task.progressTotal > 0L) {
+    val rawFraction = if (task.progressTotal > 0L) {
         task.progressCurrent.toFloat() / task.progressTotal.toFloat()
     } else {
         0f
     }
+    val fraction = if (task.direction == ThirdPartyTransferDirection.UPLOAD) {
+        task.uploadProgressFraction() ?: rawFraction
+    } else {
+        rawFraction
+    }
+    val hasDeterminateProgress = task.progressTotal > 0L && task.state != ThirdPartyTransferState.VERIFYING
     val animatedProgress by animateFloatAsState(fraction, label = "third-party-transfer-progress")
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -158,7 +164,7 @@ private fun ThirdPartyTransferItem(
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    if (task.progressTotal > 0L) {
+                    if (hasDeterminateProgress) {
                         Text(
                             text = "${(fraction * 100).toInt().coerceIn(0, 100)}%",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -177,12 +183,21 @@ private fun ThirdPartyTransferItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = MaterialTheme.padding.extraSmall),
-                )
+                if (hasDeterminateProgress) {
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MaterialTheme.padding.extraSmall),
+                    )
+                } else {
+                    // Use uncertain progress when there is no reliable total in the queue, preparation or validation phase to avoid displaying misleading 0%.
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MaterialTheme.padding.extraSmall),
+                    )
+                }
             }
             ThirdPartyTransferItemMenu(
                 canCancel = !task.isTerminal() || task.state == ThirdPartyTransferState.FAILED,

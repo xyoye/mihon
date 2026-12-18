@@ -458,16 +458,13 @@ class ReaderViewModel(
             lang = "",
             name = "",
         )
+        val cachedVariantKind = checkNotNull(cacheVariantKind)
+        val cachedSourceKey = checkNotNull(cacheSourceKey)
         val sourceChapters = cachedManga.chapters.mapNotNull { cachedChapter ->
-            val cachedSource = if (cacheVariantKind != null && cacheSourceKey != null) {
-                // Source-scoped entries keep only chapters readable from that source so previous and next navigation cannot cross sources.
-                cachedChapter.sources.firstOrNull { source ->
-                    source.variantKind == cacheVariantKind && source.sourceKey == cacheSourceKey
-                } ?: return@mapNotNull null
-            } else {
-                // Support cache-only reader entries created before upgrade that have not yet been destroyed.
-                null
-            }
+            // Source-scoped entries keep only chapters readable from that source so previous and next navigation cannot cross sources.
+            val cachedSource = cachedChapter.sources.firstOrNull { source ->
+                source.variantKind == cachedVariantKind && source.sourceKey == cachedSourceKey
+            } ?: return@mapNotNull null
             cachedChapter to cachedSource
         }
         chapterList = sourceChapters.mapIndexed { index, (cachedChapter, cachedSource) ->
@@ -519,8 +516,8 @@ class ReaderViewModel(
             webDavClient,
             sourceOverride = ContentSourceKind.CACHE,
             cacheOnly = true,
-            cacheVariantKind = cacheVariantKind,
-            cacheSourceKey = cacheSourceKey,
+            cacheVariantKind = cachedVariantKind,
+            cacheSourceKey = cachedSourceKey,
             cacheSourceLabel = cacheSourceLabel?.let { sourceLabel ->
                 context.stringResource(MR.strings.xyoye_reader_cache_source_label, sourceLabel)
             },

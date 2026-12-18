@@ -1133,6 +1133,17 @@
     <string name="xyoye_diagnose">Diagnose</string>
     <string name="xyoye_open">Open</string>
     <string name="xyoye_source_available">Available</string>
+    <string name="xyoye_source_failure_not_found">Not found</string>
+    <string name="xyoye_source_failure_authentication">Authentication failed</string>
+    <string name="xyoye_source_failure_timeout">Timed out</string>
+    <string name="xyoye_source_failure_range_unsupported">Range requests unsupported</string>
+    <string name="xyoye_source_failure_corrupted">Corrupted content</string>
+    <string name="xyoye_source_failure_protocol">Unsupported protocol response</string>
+    <string name="xyoye_source_failure_network">Network error</string>
+    <string name="xyoye_source_failure_server">Server error</string>
+    <string name="xyoye_source_format_cbz">CBZ archive</string>
+    <string name="xyoye_source_format_image_directory">Image directory</string>
+    <string name="xyoye_source_detail_disabled">Source disabled</string>
     <string name="xyoye_source_unavailable_detail">Unavailable: %s</string>
     <string name="xyoye_sync_to_source">Sync here</string>
     <string name="xyoye_sync_success">Chapter synced</string>

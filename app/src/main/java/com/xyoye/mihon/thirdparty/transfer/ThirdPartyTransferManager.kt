@@ -12,8 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
@@ -40,7 +38,7 @@ class ThirdPartyTransferManager(
     private val chapterDownloader: WebDavChapterDownloader,
 ) {
     // Queue updates, task acquisition, and high-frequency progress updates share one lock so cancellation cannot be overwritten.
-    private val queueMutex = Mutex()
+    private val stateLock = Any()
     private val _tasks = MutableStateFlow(store.load())
     val tasks: StateFlow<List<ThirdPartyTransferTask>> = _tasks.asStateFlow()
 
@@ -266,7 +264,7 @@ class ThirdPartyTransferManager(
      */
     suspend fun runUntilIdle() {
         while (true) {
-            val task = queueMutex.withLock {
+            val task = synchronized(stateLock) {
                 _tasks.value.firstOrNull { it.state == ThirdPartyTransferState.QUEUED }
             } ?: return
             try {
@@ -295,6 +293,10 @@ class ThirdPartyTransferManager(
 
     /** Performs individual upload or download tasks. */
     private suspend fun execute(task: ThirdPartyTransferTask) {
+        val shouldExecute = synchronized(stateLock) {
+            _tasks.value.firstOrNull { it.id == task.id }?.state == ThirdPartyTransferState.QUEUED
+        }
+        if (!shouldExecute) return
         val manga = getManga.await(task.mangaId)
         val chapter = getChapter.await(task.chapterId)
         val source = manga?.let { sourceManager.get(it.source) }
@@ -413,17 +415,25 @@ class ThirdPartyTransferManager(
 
     /** Update HF Progress; Synchronous Lasting at Phase Switches. */
     private fun updateProgress(taskId: String, progress: ThirdPartyTransferProgress) {
-        if (tasks.value.firstOrNull { it.id == taskId }?.state == ThirdPartyTransferState.CANCELLED) {
-            throw CancellationException("Third-party transfer cancelled")
-        }
-        val previousState = tasks.value.firstOrNull { it.id == taskId }?.state
-        updateTask(taskId, persist = previousState != progress.state) { task ->
-            task.copy(
-                state = progress.state,
-                progressCurrent = progress.current,
-                progressTotal = progress.total,
-                progressUnit = progress.unit,
-            )
+        synchronized(stateLock) {
+            val current = _tasks.value.firstOrNull { it.id == taskId } ?: return
+            if (current.state == ThirdPartyTransferState.CANCELLED) {
+                throw CancellationException("Third-party transfer cancelled")
+            }
+            val updated = _tasks.value.map { task ->
+                if (task.id == taskId) {
+                    task.copy(
+                        state = progress.state,
+                        progressCurrent = progress.current,
+                        progressTotal = progress.total,
+                        progressUnit = progress.unit,
+                    )
+                } else {
+                    task
+                }
+            }
+            _tasks.value = updated
+            if (current.state != progress.state) store.save(updated)
         }
     }
 
@@ -440,7 +450,7 @@ class ThirdPartyTransferManager(
 
     /** Updates the full list of tasks and lasts over time. */
     private suspend fun updateTasks(transform: (List<ThirdPartyTransferTask>) -> List<ThirdPartyTransferTask>) {
-        queueMutex.withLock {
+        synchronized(stateLock) {
             val updated = transform(_tasks.value)
             _tasks.value = updated
             store.save(updated)
@@ -453,9 +463,11 @@ class ThirdPartyTransferManager(
         persist: Boolean = true,
         transform: (ThirdPartyTransferTask) -> ThirdPartyTransferTask,
     ) {
-        val updated = _tasks.value.map { task -> if (task.id == taskId) transform(task) else task }
-        _tasks.value = updated
-        if (persist) store.save(updated)
+        synchronized(stateLock) {
+            val updated = _tasks.value.map { task -> if (task.id == taskId) transform(task) else task }
+            _tasks.value = updated
+            if (persist) store.save(updated)
+        }
     }
 
     companion object {

@@ -271,13 +271,10 @@ class ChapterLoader(
      * @return Original Page Loader.
      */
     private fun createStandaloneCachePageLoader(chapterId: String): PageLoader {
-        val manifest = if (cacheVariantKind != null && cacheSourceKey != null) {
-            // Cache-management entries must choose the best variant within the specified source and never fall back to another source.
-            readerCacheRepository.getReadableManifest(chapterId, cacheVariantKind, cacheSourceKey)
-        } else {
-            // Support legacy cache-only entries by using the globally best variant when source identity is absent.
-            readerCacheRepository.getReadableManifest(chapterId)
-        }
+        val variantKind = checkNotNull(cacheVariantKind)
+        val sourceKey = checkNotNull(cacheSourceKey)
+        // Cache-management entries must choose the best variant within the specified source and never fall back to another source.
+        val manifest = readerCacheRepository.getReadableManifest(chapterId, variantKind, sourceKey)
         checkNotNull(manifest) {
             "Requested standalone cached chapter is unavailable"
         }

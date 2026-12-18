@@ -208,7 +208,6 @@ class ThirdPartyMangaScannerTest {
             preferences = preferences,
             cacheStore = ThirdPartyMangaScanCacheStore(
                 context = mockk<Context> { every { cacheDir } returns temporaryDirectory },
-                preferenceStore = preferenceStore,
                 json = json,
             ),
             downloadProvider = downloadProvider,

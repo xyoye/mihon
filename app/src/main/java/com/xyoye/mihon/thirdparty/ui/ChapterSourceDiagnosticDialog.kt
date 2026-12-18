@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xyoye.mihon.thirdparty.model.ChapterSourceDiagnostic
 import com.xyoye.mihon.thirdparty.model.ContentSourceKind
+import com.xyoye.mihon.thirdparty.model.SourceFailureReason
+import com.xyoye.mihon.thirdparty.model.ThirdPartyContentFormat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -83,14 +85,15 @@ private fun DiagnosticItem(item: ChapterSourceDiagnostic, onOpenOnce: () -> Unit
 @Composable
 private fun diagnosticSummary(item: ChapterSourceDiagnostic): String {
     if (!item.available) {
-        val reason = item.failureReason?.name ?: item.detail.orEmpty()
+        val reason = item.failureReason?.let { failureReasonText(it) }
+            ?: item.detail?.let { diagnosticDetailText(it) }.orEmpty()
         return stringResource(MR.strings.xyoye_source_unavailable_detail, reason)
     }
     item.matchedResourceName?.let { resourceName ->
         val size = item.size?.let(::formatBytes)
         return size?.let { "$resourceName ($it)" } ?: resourceName
     }
-    val format = item.format?.name
+    val format = item.format?.let { contentFormatText(it) }
     val size = item.size?.let(::formatBytes)
     return listOfNotNull(
         stringResource(MR.strings.xyoye_source_available),
@@ -98,6 +101,43 @@ private fun diagnosticSummary(item: ChapterSourceDiagnostic): String {
         size,
         item.detail,
     ).joinToString(" · ")
+}
+
+/** Converts the source failure list to a localized case that the user can understand. */
+@Composable
+private fun failureReasonText(reason: SourceFailureReason): String {
+    return stringResource(
+        when (reason) {
+            SourceFailureReason.NOT_FOUND -> MR.strings.xyoye_source_failure_not_found
+            SourceFailureReason.AUTHENTICATION_FAILED -> MR.strings.xyoye_source_failure_authentication
+            SourceFailureReason.TIMEOUT -> MR.strings.xyoye_source_failure_timeout
+            SourceFailureReason.RANGE_UNSUPPORTED -> MR.strings.xyoye_source_failure_range_unsupported
+            SourceFailureReason.CORRUPTED_CONTENT -> MR.strings.xyoye_source_failure_corrupted
+            SourceFailureReason.PROTOCOL_UNSUPPORTED -> MR.strings.xyoye_source_failure_protocol
+            SourceFailureReason.NETWORK_ERROR -> MR.strings.xyoye_source_failure_network
+            SourceFailureReason.SERVER_ERROR -> MR.strings.xyoye_source_failure_server
+        },
+    )
+}
+
+/** Converts remote content formats to localized scripts. */
+@Composable
+private fun contentFormatText(format: ThirdPartyContentFormat): String {
+    return stringResource(
+        when (format) {
+            ThirdPartyContentFormat.CBZ -> MR.strings.xyoye_source_format_cbz
+            ThirdPartyContentFormat.IMAGE_DIRECTORY -> MR.strings.xyoye_source_format_image_directory
+        },
+    )
+}
+
+/** Convert internal diagnostic details to localized cases with unknown values to retain original diagnostic information. */
+@Composable
+private fun diagnosticDetailText(detail: String): String {
+    return when (detail) {
+        "disabled" -> stringResource(MR.strings.xyoye_source_detail_disabled)
+        else -> detail
+    }
 }
 
 /** Formats bytes into short text suitable for diagnostic presentation. */

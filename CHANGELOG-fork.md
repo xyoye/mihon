@@ -27,6 +27,8 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 
 - Refine third-party source editor grouping and alignment, place the enable switch at the top, keep password options beside the password field, and give connection testing an icon with actionable errors; show validation errors below their fields and stop silently correcting out-of-range timeouts.
 
+- Consolidate third-party transfer queue state writes so cancellation and progress callbacks cannot overwrite each other; remove development-only legacy scan-cache migration and cache-only entry compatibility, and add localized source diagnostics, indeterminate progress for transfers without totals, and retained cache cover snapshots.
+
 ### Added and improved
 
 - Protect WebDAV passwords with Android Keystore; never write them to ordinary preferences or logs.

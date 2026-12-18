@@ -675,12 +675,14 @@ class ReaderCacheRepositoryTest {
         every { manga.author } returns " "
         every { manga.description } returns null
         every { manga.status } returns SManga.UNKNOWN.toLong()
+        every { manga.thumbnailUrl } returns null
         fixture.repository.registerMangaSnapshot(manga, " ")
         val restoredRepository = createFixture(this).repository
         val restored = restoredRepository.getCachedManga(summary.identity)
 
         assertEquals("缓存作者", restored?.author)
         assertEquals("第一段\n\n**第二段**", restored?.description)
+        assertEquals("https://example/cover.jpg", restored?.thumbnailUrl)
         assertEquals("缓存图源 (ZH)", restored?.sourceLabel)
         assertEquals(SManga.ONGOING.toLong(), restored?.status)
 

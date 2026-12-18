@@ -89,7 +89,8 @@ class ReaderCacheRepository(
                     sourceLabel = sourceLabel?.takeIf(String::isNotBlank) ?: current.sourceLabel,
                     status = manga.status.takeUnless { it == SManga.UNKNOWN.toLong() }
                         ?: current.status,
-                    thumbnailUrl = manga.thumbnailUrl,
+                    // When the new source does not return a cover, the existing snapshot is retained to avoid erasing the available cover due to duplicate registration.
+                    thumbnailUrl = manga.thumbnailUrl?.takeIf(String::isNotBlank) ?: current.thumbnailUrl,
                     // Retain existing valid snapshots when the source has not yet returned the data.
                     author = manga.author?.takeIf(String::isNotBlank) ?: current.author,
                     description = manga.description?.takeIf(String::isNotBlank) ?: current.description,
