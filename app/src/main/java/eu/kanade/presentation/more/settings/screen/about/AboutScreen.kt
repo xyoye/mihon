@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.xyoye.mihon.app.ForkBuildInfo
+import com.xyoye.mihon.app.forkAboutItems
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.LogoHeader
@@ -110,6 +112,8 @@ object AboutScreen : Screen() {
                     )
                 }
 
+                forkAboutItems(uriHandler::openUri)
+
                 if (updaterEnabled) {
                     item {
                         TextPreferenceWidget(
@@ -167,7 +171,7 @@ object AboutScreen : Screen() {
 
                 item {
                     TextPreferenceWidget(
-                        title = stringResource(MR.strings.privacy_policy),
+                        title = stringResource(MR.strings.xyoye_upstream_privacy_policy),
                         onPreferenceClick = { uriHandler.openUri("https://mihon.app/privacy/") },
                     )
                 }
@@ -207,7 +211,7 @@ object AboutScreen : Screen() {
                         LinkIcon(
                             label = "GitHub",
                             icon = SimpleIcons.Github,
-                            url = "https://github.com/mihonapp",
+                            url = ForkBuildInfo.repositoryUrl,
                         )
                     }
                 }
@@ -249,7 +253,7 @@ object AboutScreen : Screen() {
     fun getVersionName(withBuildDate: Boolean): String {
         return when {
             BuildConfig.DEBUG -> {
-                "Debug ${BuildConfig.COMMIT_SHA}".let {
+                "Debug v${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_SHA})".let {
                     if (withBuildDate) {
                         "$it (${getFormattedBuildTime()})"
                     } else {

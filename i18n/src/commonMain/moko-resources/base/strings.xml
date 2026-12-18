@@ -1271,4 +1271,8 @@
     <string name="xyoye_reader_cache_advanced">Advanced</string>
     <string name="xyoye_reader_cache_clear_on_launch_summary">This increases network usage and is normally unnecessary</string>
     <string name="xyoye_reader_cache_system_notice">Cached content may be removed by Android. Download chapters that must remain available offline.</string>
+    <string name="xyoye_fork_repository">Fork repository</string>
+    <string name="xyoye_upstream_base">Upstream base</string>
+    <string name="xyoye_based_on_mihon">Based on Mihon %s</string>
+    <string name="xyoye_upstream_privacy_policy">Upstream privacy policy</string>
 </resources>

@@ -15,3 +15,7 @@ local.properties
 
 # macOS specific files
 .DS_Store
+
+# MihonX 本地正式签名
+.signing/
+mihonx-signing.properties

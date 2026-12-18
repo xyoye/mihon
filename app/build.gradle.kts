@@ -1,14 +1,14 @@
 import com.android.build.api.variant.ApplicationVariant
 import com.android.build.api.variant.BuildConfigField
 import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+import com.xyoye.mihon.gradle.ForkIdentity
+import com.xyoye.mihon.gradle.configureMihonXSigning
 import mihon.gradle.Config
 import mihon.gradle.getCurrentTime
 import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.getLatestCommitTime
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
-import java.io.FileInputStream
-import java.util.Properties
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -29,16 +29,19 @@ if (Config.includeTelemetry) {
     }
 }
 
-val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
-
 android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        applicationId = ForkIdentity.APPLICATION_ID
 
-        versionCode = 39
-        versionName = "0.21.3"
+        versionCode = ForkIdentity.VERSION_CODE
+        versionName = ForkIdentity.VERSION_NAME
+
+        resValue("string", "app_name", ForkIdentity.APP_NAME)
+        buildConfigField("String", "FORK_REPOSITORY", "\"${ForkIdentity.REPOSITORY}\"")
+        buildConfigField("String", "UPSTREAM_VERSION_NAME", "\"${ForkIdentity.UPSTREAM_VERSION_NAME}\"")
+        buildConfigField("int", "UPSTREAM_VERSION_CODE", "${ForkIdentity.UPSTREAM_VERSION_CODE}")
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -46,38 +49,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    if (System.getenv("MIHON_GITHUB_RELEASE").toBoolean()) {
-        signingConfigs {
-            named("debug") {
-                storeFile = file(System.getenv("storeFile"))
-                storePassword = System.getenv("storePassword")
-                keyAlias = System.getenv("keyAlias")
-                keyPassword = System.getenv("keyPassword")
-            }
-        }
-    } else if (keystorePropertiesFile.exists()) {
-        val keystoreProperties = FileInputStream(keystorePropertiesFile).use { Properties().apply { load(it) } }
-
-        signingConfigs {
-            named("debug") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-            }
-        }
-    }
-
     buildTypes {
-        val debug = getByName("debug") {
+        getByName("debug") {
             applicationIdSuffix = ".dev"
             isPseudoLocalesEnabled = true
+            resValue("string", "app_name", "${ForkIdentity.APP_NAME} Dev")
         }
         val release = getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-
-            signingConfig = debug.signingConfig
 
             isProfileable = true
 
@@ -90,6 +70,7 @@ android {
             initWith(release)
 
             applicationIdSuffix = ".foss"
+            resValue("string", "app_name", "${ForkIdentity.APP_NAME} FOSS")
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
@@ -97,6 +78,7 @@ android {
             initWith(release)
 
             applicationIdSuffix = ".debug"
+            resValue("string", "app_name", "${ForkIdentity.APP_NAME} Nightly")
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
@@ -105,6 +87,7 @@ android {
 
             versionNameSuffix = "-benchmark"
             applicationIdSuffix = ".benchmark"
+            resValue("string", "app_name", "${ForkIdentity.APP_NAME} Benchmark")
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
@@ -117,6 +100,8 @@ android {
             }
         }
     }
+
+    configureMihonXSigning(layout.settingsDirectory, providers)
 
     sourceSets {
         getByName("nightly").res.directories.add("src/debug/res")
@@ -168,6 +153,7 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+        resValues = true
         aidl = true
     }
 

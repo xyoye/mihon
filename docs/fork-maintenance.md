@@ -10,6 +10,7 @@ merged into `develop`.
 - Fork repository: `xyoye/mihon`
 - Fork integration branch: `develop`
 - Current upstream baseline: `v0.21.3`
+- Fork application: MihonX, release package `com.xyoye.mihon`; see [MihonX identity and release builds](mihonx-identity.md).
 
 Update the baseline recorded here in the same change set as every upstream release upgrade.
 

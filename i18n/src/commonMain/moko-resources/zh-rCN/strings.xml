@@ -1138,4 +1138,8 @@
     <string name="xyoye_reader_cache_advanced">高级选项</string>
     <string name="xyoye_reader_cache_clear_on_launch_summary">此选项会增加网络流量，通常无需开启</string>
     <string name="xyoye_reader_cache_system_notice">Android 可能回收缓存内容，需要长期离线保留的章节仍应下载到本地。</string>
+    <string name="xyoye_fork_repository">分支仓库</string>
+    <string name="xyoye_upstream_base">上游基线</string>
+    <string name="xyoye_based_on_mihon">基于 Mihon %s</string>
+    <string name="xyoye_upstream_privacy_policy">上游隐私政策</string>
 </resources>

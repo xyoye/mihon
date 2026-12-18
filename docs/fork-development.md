@@ -97,14 +97,8 @@ Clear boundaries reduce upstream integration cost:
 - [ ] Configure CI checks for `develop`, feature pull requests, and Fork releases.
 - [ ] Define Fork release tag naming and signing procedures.
 
-- [x] Establish Fork maintenance and development rules.
-- [x] Establish English development collaboration while preserving product internationalization.
-- [ ] Configure the official repository as the `upstream` remote.
-- [ ] Complete application identity isolation.
-- [ ] Define the Fork package namespace and Android resource prefix.
-- [ ] Create `CHANGELOG-fork.md` with the first user-facing Fork change.
-- [ ] Configure CI checks for `develop`, feature pull requests, and Fork release builds.
-- [ ] Define Fork release tag naming and signing procedures.
+Adjust this plan when real features expose a missing boundary; do not add speculative layers for requirements that have not
+appeared.
 
 ## Current Fork integration boundaries
 
@@ -138,3 +132,5 @@ connect Fork behavior:
 | `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure while existing streams retain mapping leases; return leases only after native streams are released, and serialize reads and closes on the same handle. |
 
 Application identity, versioning, and release signing are documented in [MihonX identity and release builds](mihonx-identity.md).
+
+The branch Android version and upstream preference migration baseline are maintained independently.

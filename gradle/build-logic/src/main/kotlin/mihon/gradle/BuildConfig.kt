@@ -1,5 +1,6 @@
 package mihon.gradle
 
+import com.xyoye.mihon.gradle.ForkIdentity
 import org.gradle.api.Project
 
 interface BuildConfig {
@@ -24,13 +25,11 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
         }
         ?: Distribution.LOCAL
 
-    override val includeTelemetry: Boolean = project.flag("include-telemetry")
-        ?: (distribution == Distribution.CI || distribution == Distribution.GITHUB)
+    override val includeTelemetry: Boolean = ForkIdentity.TELEMETRY_ENABLED
 
     override val uploadCrashlyticsMapping: Boolean = includeTelemetry && (distribution == Distribution.GITHUB)
 
-    override val enableUpdater: Boolean = project.flag("enable-updater")
-        ?: (distribution != Distribution.LOCAL)
+    override val enableUpdater: Boolean = ForkIdentity.UPDATER_ENABLED
 
     override val includeDependencyInfo: Boolean = project.flag("include-dependency-info") ?: false
 }

@@ -215,15 +215,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     private fun initializeMigrator() {
         val preference = preferenceStore.getInt(Preference.appStateKey("last_version_code"), 0)
         logcat {
-            "Migration from ${preference.get()} to ${BuildConfig.VERSION_CODE} with ${migrations.size} migration(s)"
+            "Migration from ${preference.get()} to ${BuildConfig.UPSTREAM_VERSION_CODE} with ${migrations.size} migration(s)"
         }
+        // Fork versioning is independent, but preference migration remains keyed to the upstream baseline so Fork releases cannot skip future migrations.
         Migrator.initialize(
             old = preference.get(),
-            new = BuildConfig.VERSION_CODE,
+            new = BuildConfig.UPSTREAM_VERSION_CODE,
             migrations = migrations.toList(),
             onMigrationComplete = {
-                logcat { "Updating last version to ${BuildConfig.VERSION_CODE}" }
-                preference.set(BuildConfig.VERSION_CODE)
+                logcat { "Updating last version to ${BuildConfig.UPSTREAM_VERSION_CODE}" }
+                preference.set(BuildConfig.UPSTREAM_VERSION_CODE)
             },
         )
     }
