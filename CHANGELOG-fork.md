@@ -6,6 +6,8 @@ This file records user-visible changes owned by the Fork. See the official Mihon
 
 ### Added and improved
 
+- Use an archive-box icon for cache management and a server icon for third-party content sources to distinguish storage and transfer entries.
+
 - Add an extensible third-party content source framework with initial WebDAV support.
 - Support a configurable chapter source order of local, cache, third-party instances, and plugin, including ordering multiple third-party instances.
 - Support remote CBZ and image-directory reading from WebDAV; remote CBZ uses chunked HTTP Range reads with an initial-open budget.
