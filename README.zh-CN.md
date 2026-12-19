@@ -24,7 +24,7 @@ MihonX 的 Fork 功能由项目作者与 [OpenAI Codex](https://openai.com/codex
 
 ## 下载
 
-正式签名版本发布在 [MihonX Releases](https://github.com/xyoye/mihon/releases) 页面。
+MihonX 仅通过 [MihonX Releases](https://github.com/xyoye/mihon/releases) 页面发布。
 
 MihonX 要求 Android 8.0 或更高版本。正式包使用独立包名 `com.xyoye.mihon`，不会覆盖官方 Mihon。
 签名和应用身份信息见 [MihonX 应用身份与发布构建](docs/mihonx-identity.md)。

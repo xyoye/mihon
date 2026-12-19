@@ -1,5 +1,5 @@
-# 复制为 mihonx-signing.properties；该本地文件已被 Git 忽略。
-# 相对路径从项目根目录解析。正式密钥与密码文件应一起备份。
+# Copy this file to mihonx-signing.properties; the local file is ignored by Git.
+# Relative paths resolve from the project root. Back up the release key and password file together.
 storeFile=.signing/mihonx-release.p12
 storePassword=replace-with-your-store-password
 keyAlias=mihonx

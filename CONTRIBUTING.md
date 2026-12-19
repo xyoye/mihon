@@ -1,49 +1,36 @@
-Looking to report an issue/bug or make a feature request? Please refer to the [README file](https://github.com/mihonapp/mihon#issues-feature-requests-and-contributing).
+# Contributing to MihonX
 
----
+Thank you for contributing to MihonX.
 
-Thanks for your interest in contributing to Mihon!
+## Before starting
 
+- Use this repository for MihonX behavior and Fork-owned features. Changes intended for Mihon itself should be proposed to the
+  [upstream project](https://github.com/mihonapp/mihon).
+- Search existing issues before opening a report or feature request.
+- Discuss major behavior or architecture changes before implementation.
+- Read [`AGENTS.md`](AGENTS.md), the [Fork development guide](docs/fork-development.md), and the
+  [Fork maintenance plan](docs/fork-maintenance.md).
 
-# Code contributions
+Contributors should be familiar with Kotlin, Android development, Android Studio, and device or emulator testing.
 
-Pull requests are welcome!
+## Development requirements
 
-If you're interested in taking on [an open issue](https://github.com/mihonapp/mihon/issues), please comment on it so others are aware.
-You do not need to ask for permission nor an assignment.
+- Keep Fork-owned behavior under the Fork namespace and minimize changes to upstream files.
+- Use English for project documentation, commit messages, and new Fork-owned comments.
+- Add both English baseline and Simplified Chinese resources for user-facing Fork strings.
+- Keep commits focused and independently buildable.
+- Update both Fork changelogs when a change is user-visible.
+- Run `./gradlew check` and affected tests before requesting review. Document any known repository-level failure that prevents the
+  full check from completing.
+- Verify behavior and UI changes on a device or emulator.
 
-## Prerequisites
+Do not include credentials, signing material, private service addresses, or user data in commits, logs, screenshots, or test
+fixtures.
 
-Before you start, please note that the ability to use following technologies is **required** and that existing contributors will not actively teach them to you.
+## Pull requests
 
-- Basic [Android development](https://developer.android.com/)
-- [Kotlin](https://kotlinlang.org/)
+Describe the user-visible outcome, important design decisions, upstream integration points, and verification performed. Keep
+unrelated formatting, renaming, file moves, and cleanup out of the change. Open pull requests against the `mihonx` branch.
 
-### Tools
-
-- [Android Studio](https://developer.android.com/studio)
-- Emulator or phone with developer options enabled to test changes.
-
-## Getting help
-
-- Join [the Discord server](https://discord.gg/mihon) for online help and to ask questions while developing.
-
-# Translations
-
-Translations are done externally via Weblate. See [our website](https://mihon.app/docs/contribute#translation) for more details.
-
-
-# Forks
-
-Forks are allowed so long as they abide by [the project's LICENSE](https://github.com/mihonapp/mihon/blob/main/LICENSE).
-
-When creating a fork, remember to:
-
-- To avoid confusion with the main app:
-    - Change the app name
-    - Change the app icon
-    - Change or disable the [app update checker](https://github.com/mihonapp/mihon/blob/main/app/src/main/java/eu/kanade/tachiyomi/data/updater/AppUpdateChecker.kt)
-- To avoid installation conflicts:
-    - Change the `applicationId` in [`build.gradle.kts`](https://github.com/mihonapp/mihon/blob/main/app/build.gradle.kts)
-- To avoid having your data polluting the main app's analytics and crash report services:
-    - If you want to use Firebase analytics, replace [`google-services.json`](https://github.com/mihonapp/mihon/blob/main/app/src/standard/google-services.json) with your own
+By contributing, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md) and license your contribution under this
+repository's [Apache License 2.0](LICENSE).

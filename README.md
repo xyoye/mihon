@@ -26,7 +26,7 @@ The Fork-specific features in MihonX are designed, implemented, and verified by 
 
 ## Download
 
-Signed builds are published on the [MihonX Releases](https://github.com/xyoye/mihon/releases) page.
+MihonX is distributed only through the [MihonX Releases](https://github.com/xyoye/mihon/releases) page.
 
 MihonX requires Android 8.0 or later. Release builds use the independent package `com.xyoye.mihon` and do not replace official
 Mihon installations. Signature and release identity details are documented in

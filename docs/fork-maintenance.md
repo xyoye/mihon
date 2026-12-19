@@ -2,13 +2,13 @@
 
 This repository extends a stable Mihon release while keeping future upstream release integration practical. Upstream release
 tags are the only supported integration sources. The upstream `main` branch may be inspected for research, but must not be
-merged into `develop`.
+merged into `mihonx`.
 
 ## Current baseline
 
 - Upstream repository: `mihonapp/mihon`
 - Fork repository: `xyoye/mihon`
-- Fork integration branch: `develop`
+- Fork integration and default branch: `mihonx`
 - Current upstream baseline: `v0.21.3`
 - Fork application: MihonX, release package `com.xyoye.mihon`; see [MihonX identity and release builds](mihonx-identity.md).
 
@@ -18,6 +18,15 @@ Update the baseline recorded here in the same change set as every upstream relea
 
 MihonX is intended to evaluate and integrate every stable Mihon release. Only official release tags are integration sources;
 `upstream/main` remains read-only research and is never merged into the Fork.
+
+## Fork release tags
+
+Every published MihonX version is identified by an annotated tag in the form
+`v<upstream-version>-xyoye.<revision>`, matching the Android version name with a leading `v`. For example, version
+`0.21.3-xyoye.1` uses tag `v0.21.3-xyoye.1`.
+
+Create release tags only from a verified stable commit. Never move, replace, or reuse a published tag. Android `VERSION_CODE`
+continues increasing across upstream baselines; the Fork revision may restart at `1` after moving to a new upstream release.
 
 ## Remote repositories and branch roles
 
@@ -32,7 +41,7 @@ git fetch upstream --prune --tags
 | --- | --- |
 | `upstream` release tags | Immutable upstream integration points |
 | `upstream/main` | Read-only research; never an integration source |
-| `develop` | Long-lived Fork integration branch |
+| `mihonx` | Long-lived Fork integration and default branch |
 | `feature/<name>` | One Fork feature or focused change |
 | `upgrade/<tag>` | Temporary upstream release integration branch |
 | `release/<version>` | Optional stable Fork release branch |
@@ -43,20 +52,20 @@ Never commit Fork changes directly on an upstream tracking branch or move an ups
 
 For a current baseline `v0.21.3` and target `v0.21.4`:
 
-1. Confirm that `develop` is clean.
+1. Confirm that `mihonx` is clean.
 2. Fetch the latest upstream commits and tags.
 3. Confirm that the target release descends from the current baseline.
-4. Create an upgrade branch from `develop`.
+4. Create an upgrade branch from `mihonx`.
 5. Merge the target tag with an explicit merge commit.
 6. Resolve conflicts by ownership without mixing unrelated cleanup.
 7. Run all required verification.
 8. Update the baseline recorded in this document.
-9. Merge the verified upgrade branch into `develop`.
+9. Merge the verified upgrade branch into `mihonx`.
 
 ```bash
 git fetch upstream --prune --tags
 git merge-base --is-ancestor v0.21.3 v0.21.4
-git switch -c upgrade/v0.21.4 develop
+git switch -c upgrade/v0.21.4 mihonx
 git merge --no-ff v0.21.4
 ./gradlew check
 ```

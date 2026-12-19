@@ -24,6 +24,9 @@ between Mihon, MihonX, and development builds requires the normal backup and res
 Android `VERSION_CODE` increments independently for every MihonX release. `REVISION` supplies the Fork revision in the displayed
 version name.
 
+The release tag matches the version name with a leading `v`, for example `v0.21.3-xyoye.1`. Tags are immutable release
+identifiers and are never reused.
+
 `UPSTREAM_VERSION_CODE` is maintained separately for upstream preference migrations. Never replace it with the number of MihonX
 releases, because doing so could run an upstream migration too early or repeat it during a later upgrade.
 
@@ -50,10 +53,11 @@ Other machines may copy `mihonx-signing.properties.example` and provide the same
 `MIHONX_SIGNING_STORE_FILE`, `MIHONX_SIGNING_STORE_PASSWORD`, `MIHONX_SIGNING_KEY_ALIAS`, and
 `MIHONX_SIGNING_KEY_PASSWORD`.
 
-## Updates, telemetry, and project links
+## Distribution, updates, telemetry, and project links
 
-All MihonX distribution channels disable the official Mihon updater, telemetry, and Crashlytics mapping uploads. About and
-release links point to the Fork repository while the upstream baseline remains visible and attributed to Mihon.
+GitHub Releases is the only supported MihonX distribution channel. MihonX disables the official Mihon updater, telemetry, and
+Crashlytics mapping uploads. About and release links point to the Fork repository while the upstream baseline remains visible
+and attributed to Mihon.
 
 Before introducing a MihonX updater, verify version comparison, ABI artifact selection, release signing consistency, and rollback
 behavior, then enable it through the centralized Fork build configuration.

@@ -1,4 +1,4 @@
-# Mihon Fork Project Rules
+# MihonX Project Rules
 
 ## Required context
 
@@ -37,7 +37,7 @@
 - Fetch tags from the official `mihonapp/mihon` remote and confirm that the target tag descends from the current upstream
   baseline before merging.
 - If the ancestry check fails, stop and plan a new baseline migration instead of forcing the merge.
-- Perform each upstream update on an `upgrade/<tag>` branch and merge it into `develop` only after verification.
+- Perform each upstream update on an `upgrade/<tag>` branch and merge it into `mihonx` only after verification.
 - When skipping releases, merge only the newest target tag after confirming its ancestry; intermediate releases are already
   included in its history.
 
