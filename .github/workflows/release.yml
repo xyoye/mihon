@@ -109,7 +109,13 @@ jobs:
             "$apksigner" verify --verbose "$apk"
           done
 
-          certificate="$("$apksigner" verify --print-certs "$universal" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          certificate_output="$("$apksigner" verify --print-certs "$universal")"
+          certificate="$(sed -n 's/.*SHA-256 digest:[[:space:]]*//p' <<< "$certificate_output" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$certificate" ]]; then
+            echo "Unable to read the release certificate SHA-256 digest:" >&2
+            echo "$certificate_output" >&2
+            exit 1
+          fi
           if [[ "$certificate" != "$EXPECTED_CERTIFICATE_SHA256" ]]; then
             echo "Unexpected release certificate: $certificate" >&2
             exit 1
