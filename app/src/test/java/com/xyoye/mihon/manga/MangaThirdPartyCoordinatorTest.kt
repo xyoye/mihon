@@ -29,6 +29,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetMangaWithChapters
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * author: xyoye1997@outlook.com
@@ -42,9 +43,22 @@ class MangaThirdPartyCoordinatorTest {
         val scanner = mockk<ThirdPartyMangaScanner>()
         every { scanner.getCachedSnapshot(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot()
         val firstStarted = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val secondResult = CompletableDeferred<ThirdPartyMangaScanSnapshot>()
+        val scanAttempt = AtomicInteger()
         coEvery { scanner.scan(any(), any(), any()) } coAnswers {
-            firstStarted.complete(Unit)
-            awaitCancellation()
+            when (scanAttempt.getAndIncrement()) {
+                // Keep the cancelled request suspended until its job propagates cancellation.
+                0 -> {
+                    firstStarted.complete(Unit)
+                    awaitCancellation()
+                }
+                // Hold the replacement request so its refreshing state can be observed deterministically.
+                else -> {
+                    secondStarted.complete(Unit)
+                    secondResult.await()
+                }
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -52,17 +66,15 @@ class MangaThirdPartyCoordinatorTest {
             coordinator.refreshThirdPartySources()
             withTimeout(5_000) { firstStarted.await() }
             coordinator.cancelThirdPartySourceRefresh()
-            coordinator.uiState.first().refresh shouldBe ThirdPartySourceRefreshState.NOT_REFRESHED
-
-            val secondStarted = CompletableDeferred<Unit>()
-            val secondResult = CompletableDeferred<ThirdPartyMangaScanSnapshot>()
-            coEvery { scanner.scan(any(), any(), any()) } coAnswers {
-                secondStarted.complete(Unit)
-                secondResult.await()
+            withTimeout(5_000) {
+                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.NOT_REFRESHED }
             }
+
             coordinator.refreshThirdPartySources()
             withTimeout(5_000) { secondStarted.await() }
-            coordinator.uiState.first().refresh shouldBe ThirdPartySourceRefreshState.REFRESHING
+            withTimeout(5_000) {
+                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.REFRESHING }
+            }
             secondResult.complete(ThirdPartyMangaScanSnapshot(hasEnabledSources = true, matchedChapterIds = setOf(9)))
             val result = withTimeout(5_000) {
                 coordinator.uiState.first {
