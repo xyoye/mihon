@@ -1,13 +1,15 @@
 # Fork Integration Boundary Verification
 
+> Historical record: this report captures one completed verification round and is not a current test specification.
+
 Verification date: 2026/12/18. Upstream baseline: `v0.21.3`.
 
 ## Scope
 
 Manga-detail third-party scanning and actions, reader source selection, cache-only sessions, pager and webtoon scheduling,
 cache access, download queue extensions, and settings metadata were consolidated in the Fork package. The shared settings
-slider keeps the upstream interface, while cache settings use a Fork slider to commit on release. See the [Fork development
-plan](fork-development.md#current-fork-integration-boundaries) for the detailed boundary map.
+slider keeps the upstream interface, while cache settings use a Fork slider to commit on release. See the current
+[Fork development guide](../fork-development.md) for stable ownership rules.
 
 ## Build and automated verification
 

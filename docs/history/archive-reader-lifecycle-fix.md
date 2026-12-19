@@ -1,5 +1,7 @@
 # Archive Lifecycle Fix Verification
 
+> Historical record: this report captures the investigation and verification performed for the original fix.
+
 Date: 2026/12/18. Device: ADB `192.168.2.2:5555`, Android 13, arm64.
 
 ## Cause and implementation

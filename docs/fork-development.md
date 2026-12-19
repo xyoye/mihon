@@ -1,127 +1,76 @@
-# Fork Development Plan
+# Fork Development Guide
+
+This document records stable development boundaries for MihonX. Product behavior belongs in the README and Fork changelogs;
+temporary implementation plans and point-in-time verification reports belong in [`docs/history/`](history/README.md).
 
 ## Goals
 
-Fork development must satisfy all of the following:
+Fork development should keep new behavior identifiable, keep upstream modifications small, and preserve a practical path for
+integrating future Mihon release tags.
 
-1. New features are easy to identify and maintain.
-2. Changes to upstream code remain small and explicit.
-3. Future upstream release integration does not mix version upgrades with unrelated refactoring.
+## Major Fork areas
 
-## Code placement order
+MihonX currently extends Mihon in four major areas:
 
-When adding a feature, choose the implementation location in this order:
+- **WebDAV content source:** remote chapter discovery, reading, synchronization, and downloads through WebDAV.
+- **Multi-source reading and cache:** ordered loading across local downloads, reader cache, third-party sources, and plugins, with
+  a shared disk cache and visual management by manga, source, and chapter.
+- **Library synchronization state:** remote coverage refresh, badges, and filters without importing remote-only manga into the
+  local library.
+- **Independent application identity:** Fork-owned package names, versioning, signing, release links, and update and telemetry
+  policy.
 
-1. Reuse an upstream interface when it accurately expresses the required behavior.
-2. Put Fork-owned behavior in the nearest existing module under the Fork namespace.
-3. Add a small, explicit integration point to upstream code.
-4. Create an independent Gradle module only when the boundary is stable or the size justifies the build configuration cost.
+The [Fork changelog](../CHANGELOG-fork.md) is the canonical summary of user-visible behavior. Do not turn this guide into an
+exhaustive list of screens, classes, retry thresholds, or completed test cases.
 
-Do not create speculative abstractions for visual isolation. Isolation must genuinely reduce ownership ambiguity or merge
-conflicts.
+## Ownership and integration boundaries
 
-## Code ownership
+- Put Fork-owned behavior under the `com.xyoye.mihon` namespace whenever practical.
+- Keep upstream screens responsible for their existing layout, navigation, and lifecycle. Connect Fork behavior through small
+  state, action, navigation, or loading interfaces.
+- Keep source protocols, transfer queues, matching rules, cache policy, and Fork configuration in Fork-owned code.
+- Reuse upstream interfaces when they already express the required behavior; do not copy complete upstream screens merely to
+  make ownership visually separate.
+- Create a separate Gradle module only when the boundary is stable or the implementation is large enough to justify additional
+  build configuration.
+- Keep Fork build identity and release configuration centralized.
+- Prefix new Android and i18n resources with the Fork prefix to reduce collisions during upstream integration.
+- Preserve source attribution, copyright, and license information when adapting external code.
 
-- New packages use the unified Fork namespace.
-- New Android resources use a Fork-specific prefix.
-- Keep Fork build configuration centralized instead of scattering conditional checks across source files.
-- Prefer composition, interfaces, dependency injection, and navigation entry points over copying complete upstream classes.
-- Preserve source, copyright, and license information when copying or adapting external code.
-- Do not move or rename upstream files unless the feature requires it.
+Detailed behavior should be enforced by focused tests near the owned implementation. Non-obvious integration constraints may be
+documented beside the relevant code or in a dedicated current architecture document when they cannot be expressed clearly by
+tests.
 
-## Development language
+## Development language and internationalization
 
-- Fork documentation, design notes, test records, delivery summaries, commit messages, and Fork-owned code comments use
-  English.
-- Do not translate untouched upstream comments or create unrelated diff solely for language consistency.
-- Class, method, property, and complex-logic comment scope and format follow
-  `/Users/ye/.agents/skills/xyoye-code-standards/references/comments.md`.
-- Comments explain business reasons, design decisions, and hidden constraints; they do not merely restate the code and do
-  not contain unconfirmed assumptions.
+Fork documentation, design notes, test records, delivery summaries, commit messages, and Fork-owned comments use English. Do not
+translate untouched upstream comments solely for consistency.
 
-## Product internationalization
+Development language does not limit product languages. User-facing text must use the existing i18n resources:
 
-English development materials do not mean the product supports only English. User-facing strings must follow the existing
-internationalization workflow:
-
-- Put user-facing strings in the existing `i18n` resources rather than hard-coding Chinese in Kotlin, Java, or layouts.
 - Put the English baseline in `i18n/src/commonMain/moko-resources/base/strings.xml`.
 - Put the Simplified Chinese translation in `i18n/src/commonMain/moko-resources/zh-rCN/strings.xml`.
-- Every new Fork feature must provide both resources and preserve fallback for other languages.
-- Follow upstream resource organization when changing an existing upstream string.
-
-## Application identity
-
-Before releasing the Fork, verify the Mihon contribution requirements for identity isolation:
-
-- Change the application name and icon.
-- Use a Fork-owned `applicationId`.
-- Replace or disable the official updater.
-- Replace or disable official analytics and crash reporting.
-- Use Fork-owned signing and release infrastructure.
-
-Keep identity changes separate from feature behavior because branding and build files are frequent upstream conflict points.
+- Preserve upstream fallback and translation behavior for other languages.
 
 ## Feature workflow
 
-For each feature:
+For each focused feature or behavior change:
 
-1. Create `feature/<name>` from the current `develop`.
-2. Identify upstream files that must be changed before coding.
-3. Design the smallest practical integration surface.
-4. Implement Fork-owned behavior independently.
-5. Add tests near the owned logic.
-6. Run `./gradlew check`.
-7. Test behavior and UI changes on a device or emulator.
-8. Update both Fork changelogs when the change is user-visible.
-9. Merge the focused, verified feature into `develop`.
+1. Start from the current Fork integration branch.
+2. Identify the smallest set of upstream integration points before implementation.
+3. Keep owned logic in the Fork namespace and add focused tests.
+4. Avoid unrelated formatting, renaming, file moves, or cleanup.
+5. Run `./gradlew check` and the affected module tests.
+6. Verify behavior and UI changes on a device or emulator.
+7. Update both Fork changelogs when behavior is user-visible.
+8. Keep commits focused and independently buildable.
 
-## Commit boundaries
+Application identity changes, upstream upgrades, and feature behavior should remain separate whenever they can be verified
+independently.
 
-Clear boundaries reduce upstream integration cost:
+## Related documents
 
-- Keep application identity changes separate from feature behavior.
-- Split complex module wiring and feature logic when both can be independently understood.
-- Keep generated files and dependency changes with the feature that requires them.
-- Do not mix opportunistic formatting, renaming, or cleanup into a feature commit.
-- Put non-obvious Fork constraints in the commit body or the relevant documentation.
-
-## Project foundation checklist
-
-- [x] Fork maintenance and upstream integration rules are documented.
-- [x] English development language, bilingual Fork changelogs, and product internationalization are documented.
-- [ ] Configure the official repository as the `upstream` remote.
-- [x] Isolate application identity with the MihonX package, fixed release signature, and disabled official updater and telemetry.
-- [x] Establish the Fork package namespace and Android resource prefix.
-- [x] Create the Fork changelogs with the first user-facing Fork feature.
-- [ ] Configure CI checks for `develop`, feature pull requests, and Fork releases.
-- [ ] Define Fork release tag naming and signing procedures.
-
-Adjust this plan when real features expose a missing boundary; do not add speculative layers for requirements that have not
-appeared.
-
-## Current Fork integration boundaries
-
-Third-party content sources and reader cache implementations are concentrated under `app/src/main/java/com/xyoye/mihon/`.
-Upstream screens continue to own native layout, navigation lifecycle, and reader image presentation. The following points
-connect Fork behavior:
-
-| Upstream integration point | Fork implementation | Boundary constraints |
-| --- | --- | --- |
-| Library item flow, badges, and visibility lifecycle | `LibrarySyncCoordinator`, `LibrarySyncRefresher`, `LibrarySyncPreferences`, `LibrarySyncUi` | Scan the complete library when entering it; preserve upstream pull-to-refresh behavior; allow one refresh round at a time and scan at most two manga concurrently; retain failed records; stop an instance after authentication failure or two consecutive network failures and retry it in the next round. |
-| `MangaViewModel` | `MangaThirdPartyCoordinator` | Scans, upload confirmations, and download projections belong to the coordinator and are destroyed with the detail screen. |
-| Manga detail layouts and chapter rows | `ThirdPartyMangaUiState`, `ThirdPartyMangaActions`, `ThirdPartyChapterUi` | Use shared state and action objects; keep synchronization and diagnostic dialogs in the Fork package; coverage is independent of list filtering. |
-| `ReaderActivity`, `ReaderViewModel`, `ChapterLoader` | `ReaderSourceRequest`, `ReaderContentBridge`, `CachedReaderSession` | Carry source constraints through the reader session; allow fallback only for the default entry; explicit sources never switch silently and cancellation never triggers fallback. |
-| Pager and webtoon holders | `ReaderPageLoadBridge` | Share task cancellation and cache observation; decode only committed off-screen pages and prioritize remote reads from the visible page. |
-| Upstream `ChapterCache` | `ReaderCacheAccess` | Keep the upstream class as the existing call entry while the cache protocol and implementation remain in the Fork package. |
-| Download queue | `ThirdPartyDownloadQueueProjection`, `ThirdPartyDownloadQueueSection` | Project only unfinished third-party downloads; the independent transfer screen owns uploads and complete records. |
-| More, Settings, and settings routes | `ForkSettingsEntry` | Centralize entry names, icons, and destinations while upstream owns navigation lifecycle. |
-| Cache slider | `ReaderCacheSliderItem` | Reuse upstream slider visuals; Fork handles commit-on-release and capacity reduction confirmation without expanding shared settings APIs. |
-| `ArchiveReader` and `ArchiveInputStream` | `ArchiveReadLifetime` in `core/archive` | Reject new streams after archive closure, retain map leases for existing streams, and serialize reads and closes on one native handle. |
-
-Cache-only reading builds temporary manga and chapters from cache snapshots. It does not fill database metadata or write
-reading history. Do not add old development-version migration or copy complete upstream screens merely to remove an
-integration point.
-
-Application identity, versioning, and release signing are documented in [MihonX identity and release builds](mihonx-identity.md).
-The branch Android version and upstream preference migration baseline are maintained independently.
+- [Fork maintenance plan](fork-maintenance.md): upstream release integration, conflict handling, and release verification.
+- [MihonX identity and release builds](mihonx-identity.md): package identity, versioning, and signing.
+- [Historical records](history/README.md): completed plans and point-in-time verification reports that are not current product
+  specifications.

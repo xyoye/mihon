@@ -1,8 +1,11 @@
 # Initial Third-Party Content Source Implementation Plan
 
+> Historical record: this plan describes the initial implementation sequence and test environment. Current behavior is
+> summarized in the [project README](../../README.md) and [Fork changelog](../../CHANGELOG-fork.md).
+
 ## Goals
 
-The first phase adds an extensible third-party content source framework to Mihon, starting with WebDAV:
+The initial implementation adds a third-party content source framework to Mihon with WebDAV support:
 
 1. Select readable chapter content according to a configurable global order of local, third-party instances, cache, and plugin.
 2. Support remote CBZ files and image folders, including content placed by external tools under the agreed directory layout.

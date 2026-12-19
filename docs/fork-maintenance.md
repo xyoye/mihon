@@ -14,6 +14,11 @@ merged into `develop`.
 
 Update the baseline recorded here in the same change set as every upstream release upgrade.
 
+## Upstream release cadence
+
+MihonX is intended to evaluate and integrate every stable Mihon release. Only official release tags are integration sources;
+`upstream/main` remains read-only research and is never merged into the Fork.
+
 ## Remote repositories and branch roles
 
 Use `origin` for the Fork and `upstream` for the official repository:
