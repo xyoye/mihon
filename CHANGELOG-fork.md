@@ -4,6 +4,8 @@ This file records user-visible changes owned by MihonX. See the official Mihon r
 
 ## Unreleased
 
+## 0.21.3-xyoye.1 (2026-12-15)
+
 ### WebDAV content source
 
 - Added WebDAV as a remote content source.
