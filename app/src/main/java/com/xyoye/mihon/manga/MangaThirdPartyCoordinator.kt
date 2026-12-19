@@ -13,6 +13,7 @@ import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferState
 import com.xyoye.mihon.thirdparty.transfer.ThirdPartyTransferTask
 import eu.kanade.tachiyomi.data.download.model.Download
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,8 @@ class MangaThirdPartyCoordinator(
     private val thirdPartyMangaScanner: ThirdPartyMangaScanner,
     // Upload and download task service.
     private val thirdPartyTransferManager: ThirdPartyTransferManager,
+    // Runs blocking scan work off the UI thread while allowing deterministic test scheduling.
+    private val scanDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     // Show the persisted scan snapshot immediately, then replace it with the background scan result.
     private val thirdPartyScanSnapshot = MutableStateFlow(ThirdPartyMangaScanSnapshot())
@@ -281,11 +284,11 @@ class MangaThirdPartyCoordinator(
             // Match the same complete chapter list used by the library, independent of scanlator filtering in the UI.
             val (manga, chapters) = getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = false).first()
             val source = sourceManager.getOrStub(manga.source)
-            val cached = withContext(Dispatchers.IO) {
+            val cached = withContext(scanDispatcher) {
                 thirdPartyMangaScanner.getCachedSnapshot(manga, chapters, source)
             }
             thirdPartyScanSnapshot.value = cached
-            val snapshot = withContext(Dispatchers.IO) {
+            val snapshot = withContext(scanDispatcher) {
                 thirdPartyMangaScanner.scan(manga, chapters, source)
             }
             thirdPartyScanSnapshot.value = snapshot

@@ -13,6 +13,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -39,7 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class MangaThirdPartyCoordinatorTest {
     /** Retry immediately after cancellation, so that the completion of the old task does not clean up the new task or restore the old state. */
     @Test
-    fun restartsImmediatelyAfterCancellation(): Unit = runBlocking {
+    fun restartsImmediatelyAfterCancellation() = runTest {
         val scanner = mockk<ThirdPartyMangaScanner>()
         every { scanner.getCachedSnapshot(any(), any(), any()) } returns ThirdPartyMangaScanSnapshot()
         val firstStarted = CompletableDeferred<Unit>()
@@ -60,31 +64,25 @@ class MangaThirdPartyCoordinatorTest {
                 }
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val coordinator = coordinator(scope, scanner)
-            coordinator.refreshThirdPartySources()
-            withTimeout(5_000) { firstStarted.await() }
-            coordinator.cancelThirdPartySourceRefresh()
-            withTimeout(5_000) {
-                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.NOT_REFRESHED }
-            }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val coordinator = coordinator(backgroundScope, scanner, dispatcher = dispatcher)
 
-            coordinator.refreshThirdPartySources()
-            withTimeout(5_000) { secondStarted.await() }
-            withTimeout(5_000) {
-                coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.REFRESHING }
-            }
-            secondResult.complete(ThirdPartyMangaScanSnapshot(hasEnabledSources = true, matchedChapterIds = setOf(9)))
-            val result = withTimeout(5_000) {
-                coordinator.uiState.first {
-                    it.refresh == ThirdPartySourceRefreshState.COMPLETE && 9L in it.scan.matchedChapterIds
-                }
-            }
-            result.scan.matchedChapterIds shouldBe setOf(9L)
-        } finally {
-            scope.cancel()
+        coordinator.refreshThirdPartySources()
+        runCurrent()
+        firstStarted.isCompleted shouldBe true
+        coordinator.cancelThirdPartySourceRefresh()
+        coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.NOT_REFRESHED }
+
+        coordinator.refreshThirdPartySources()
+        runCurrent()
+        secondStarted.isCompleted shouldBe true
+        coordinator.uiState.first { it.refresh == ThirdPartySourceRefreshState.REFRESHING }
+        secondResult.complete(ThirdPartyMangaScanSnapshot(hasEnabledSources = true, matchedChapterIds = setOf(9)))
+        runCurrent()
+        val result = coordinator.uiState.first {
+            it.refresh == ThirdPartySourceRefreshState.COMPLETE && 9L in it.scan.matchedChapterIds
         }
+        result.scan.matchedChapterIds shouldBe setOf(9L)
     }
 
     /** When an instance fails to scan, the titlebar should display a failure, while retaining the available matching provided by the scanner. */
@@ -171,6 +169,7 @@ class MangaThirdPartyCoordinatorTest {
         scanner: ThirdPartyMangaScanner,
         chapterIds: MutableStateFlow<Set<Long>> = MutableStateFlow(emptySet()),
         tasks: MutableStateFlow<List<ThirdPartyTransferTask>> = MutableStateFlow(emptyList()),
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ): MangaThirdPartyCoordinator {
         val manga = Manga.create().copy(id = 1L, source = 2L)
         val getManga = mockk<GetMangaWithChapters>()
@@ -181,6 +180,6 @@ class MangaThirdPartyCoordinatorTest {
         coEvery { sources.getOrStub(2L) } returns mockk<Source>()
         val transfers = mockk<ThirdPartyTransferManager>()
         every { transfers.tasks } returns tasks
-        return MangaThirdPartyCoordinator(1L, scope, getManga, sources, scanner, transfers)
+        return MangaThirdPartyCoordinator(1L, scope, getManga, sources, scanner, transfers, dispatcher)
     }
 }
