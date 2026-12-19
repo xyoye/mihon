@@ -7,7 +7,7 @@ merged into `mihonx`.
 ## Current baseline
 
 - Upstream repository: `mihonapp/mihon`
-- Fork repository: `xyoye/mihon`
+- Fork repository: `xyoye/mihonx`
 - Fork integration and default branch: `mihonx`
 - Current upstream baseline: `v0.21.3`
 - Fork application: MihonX, release package `com.xyoye.mihon`; see [MihonX identity and release builds](mihonx-identity.md).

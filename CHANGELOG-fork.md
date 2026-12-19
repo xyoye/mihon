@@ -23,4 +23,5 @@ This file records user-visible changes owned by MihonX. See the official Mihon r
 ### Identity, security, and reliability
 
 - Established an independent MihonX application identity and release channel.
+- Updated project and release links for the renamed MihonX repository.
 - Improved credential protection and remote-reading reliability.

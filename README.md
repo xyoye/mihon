@@ -6,9 +6,9 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[![Release](https://img.shields.io/github/v/release/xyoye/mihon?label=release&labelColor=06599d&color=043b69)](https://github.com/xyoye/mihon/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/xyoye/mihon/build.yml?label=build&labelColor=27303D)](https://github.com/xyoye/mihon/actions/workflows/build.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/xyoye/mihon?labelColor=27303D&color=0877d2)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/xyoye/mihonx?label=release&labelColor=06599d&color=043b69)](https://github.com/xyoye/mihonx/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/xyoye/mihonx/build.yml?label=build&labelColor=27303D)](https://github.com/xyoye/mihonx/actions/workflows/build.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/xyoye/mihonx?labelColor=27303D&color=0877d2)](LICENSE)
 
 </div>
 
@@ -26,7 +26,7 @@ The Fork-specific features in MihonX are designed, implemented, and verified by 
 
 ## Download
 
-MihonX is distributed only through the [MihonX Releases](https://github.com/xyoye/mihon/releases) page.
+MihonX is distributed only through the [MihonX Releases](https://github.com/xyoye/mihonx/releases) page.
 
 MihonX requires Android 8.0 or later. Release builds use the independent package `com.xyoye.mihon` and do not replace official
 Mihon installations. Signature and release identity details are documented in

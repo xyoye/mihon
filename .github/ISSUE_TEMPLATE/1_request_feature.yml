@@ -30,7 +30,7 @@ body:
           required: true
         - label: I have written a short but informative title.
           required: true
-        - label: I am using the **[latest MihonX release](https://github.com/xyoye/mihon/releases/latest)**.
+        - label: I am using the **[latest MihonX release](https://github.com/xyoye/mihonx/releases/latest)**.
           required: true
         - label: I will fill out all of the requested information in this form.
           required: true

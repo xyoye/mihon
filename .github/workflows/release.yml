@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   get_tag:
-    if: github.repository == 'xyoye/mihon'
+    if: github.repository == 'xyoye/mihonx'
     name: Validate tag
     runs-on: ubuntu-26.04
     outputs:
@@ -35,7 +35,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build:
-    if: github.repository == 'xyoye/mihon'
+    if: github.repository == 'xyoye/mihonx'
     name: Build
     runs-on: ubuntu-26.04
     environment: release
@@ -126,7 +126,7 @@ jobs:
           path: mihonx-*.apk
 
   release:
-    if: github.repository == 'xyoye/mihon'
+    if: github.repository == 'xyoye/mihonx'
     name: Create GitHub Release
     runs-on: ubuntu-26.04
     needs: [get_tag, build]
@@ -151,7 +151,7 @@ jobs:
           body: |
             MihonX is an independent fork of Mihon.
 
-            Review the [MihonX changelog](https://github.com/xyoye/mihon/blob/${{ needs.get_tag.outputs.tag }}/CHANGELOG-fork.md)
+            Review the [MihonX changelog](https://github.com/xyoye/mihonx/blob/${{ needs.get_tag.outputs.tag }}/CHANGELOG-fork.md)
             and the corresponding [upstream Mihon releases](https://github.com/mihonapp/mihon/releases) before publishing.
 
             > [!TIP]

@@ -6,9 +6,9 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[![Release](https://img.shields.io/github/v/release/xyoye/mihon?label=release&labelColor=06599d&color=043b69)](https://github.com/xyoye/mihon/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/xyoye/mihon/build.yml?label=build&labelColor=27303D)](https://github.com/xyoye/mihon/actions/workflows/build.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/xyoye/mihon?labelColor=27303D&color=0877d2)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/xyoye/mihonx?label=release&labelColor=06599d&color=043b69)](https://github.com/xyoye/mihonx/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/xyoye/mihonx/build.yml?label=build&labelColor=27303D)](https://github.com/xyoye/mihonx/actions/workflows/build.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/xyoye/mihonx?labelColor=27303D&color=0877d2)](LICENSE)
 
 </div>
 
@@ -24,7 +24,7 @@ MihonX 的 Fork 功能由项目作者与 [OpenAI Codex](https://openai.com/codex
 
 ## 下载
 
-MihonX 仅通过 [MihonX Releases](https://github.com/xyoye/mihon/releases) 页面发布。
+MihonX 仅通过 [MihonX Releases](https://github.com/xyoye/mihonx/releases) 页面发布。
 
 MihonX 要求 Android 8.0 或更高版本。正式包使用独立包名 `com.xyoye.mihon`，不会覆盖官方 Mihon。
 签名和应用身份信息见 [MihonX 应用身份与发布构建](docs/mihonx-identity.md)。

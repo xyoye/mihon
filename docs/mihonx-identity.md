@@ -13,7 +13,7 @@ results belong in release notes or historical verification records.
 | Debug package | `com.xyoye.mihon.dev` |
 | First Fork version | `0.21.3-xyoye.1`, Android `versionCode = 1` |
 | Initial upstream baseline | Mihon `v0.21.3`, preference migration baseline `39` |
-| Fork repository | `https://github.com/xyoye/mihon` |
+| Fork repository | `https://github.com/xyoye/mihonx` |
 
 Identity constants are centralized in `gradle/build-logic/src/main/kotlin/com/xyoye/mihon/gradle/ForkIdentity.kt`. The upstream
 source namespace remains unchanged; release and debug packages use independent application IDs and data directories. Moving data

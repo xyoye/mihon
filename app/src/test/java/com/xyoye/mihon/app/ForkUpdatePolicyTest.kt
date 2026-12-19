@@ -29,8 +29,8 @@ class ForkUpdatePolicyTest {
     /** Verifies that About-page release links and update checks use the fork repository rather than a nonexistent upstream fork build. */
     @Test
     fun projectLinksStayWithinForkRepository() {
-        GITHUB_REPO shouldBe "xyoye/mihon"
-        RELEASE_URL shouldBe "https://github.com/xyoye/mihon/releases"
+        GITHUB_REPO shouldBe "xyoye/mihonx"
+        RELEASE_URL shouldBe "https://github.com/xyoye/mihonx/releases"
         ForkBuildInfo.upstreamReleaseUrl shouldBe "https://github.com/mihonapp/mihon/releases/tag/v0.21.3"
     }
 }

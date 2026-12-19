@@ -28,7 +28,7 @@ object ForkIdentity {
     const val VERSION_NAME = "$UPSTREAM_VERSION_NAME-xyoye.$REVISION"
 
     // Repository containing the fork source and future official releases.
-    const val REPOSITORY = "xyoye/mihon"
+    const val REPOSITORY = "xyoye/mihonx"
 
     // No fork telemetry service is currently deployed, so every distribution channel disables upstream telemetry.
     const val TELEMETRY_ENABLED = false
